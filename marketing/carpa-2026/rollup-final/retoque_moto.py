@@ -65,20 +65,30 @@ def disc_rework(L, px, box):
     h, w = sub.shape
     gy, gx = np.mgrid[0:h, 0:w].astype(np.float32)
     rho, phi = _ell_rho(gx / px + x0, gy / px + y0, DISC)
-    band = (rho > 0.775) & (rho < 0.985)
+    band = (rho > 0.745) & (rho < 0.985)
     ring = (sub > 0.38).astype(np.uint8)
     k = int(12 * px) | 1
     ringC = cv2.morphologyEx(ring, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))) > 0
     vis = band & ringC                                              # pista visible (sin oclusiones)
+    Xmm, Ymm = gx / px + x0, gy / px + y0
+    vis &= ~((Xmm > 452) & (Ymm < 1545))                            # la horquilla cruza el disco aquí
     # tono local de la pista para decidir qué es «agujero»
     m = (vis & (sub > 0.38)).astype(np.float32)
     kb = int(9 * px) | 1
     num = cv2.GaussianBlur(sub * m, (kb, kb), 0); den = cv2.GaussianBlur(m, (kb, kb), 0) + 1e-4
     tone = num / den
-    old = vis & (sub < tone * 0.82)
-    old = cv2.dilate(old.astype(np.uint8), np.ones((7, 7), np.uint8))
+    old = vis & ((sub < tone * 0.82) | (sub > tone * 1.10))        # agujero y su borde brillante
+    old = cv2.dilate(old.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (int(2.5 * px) | 1,) * 2))
     u8 = (sub * 255).astype(np.uint8)
     clean = cv2.inpaint(u8, old, int(3 * px), cv2.INPAINT_TELEA).astype(np.float32) / 255
+    # alisar la pista para que no queden «fantasmas» de los agujeros viejos (se conserva el degradado)
+    vm = cv2.erode(vis.astype(np.uint8), np.ones((int(1.5 * px),) * 2, np.uint8)).astype(np.float32)
+    ref = vm * (1 - old.astype(np.float32))                          # solo metal limpio como referencia
+    kb2 = int(11 * px) | 1
+    smooth = cv2.GaussianBlur(sub * ref, (kb2, kb2), 0) / (cv2.GaussianBlur(ref, (kb2, kb2), 0) + 1e-4)
+    grain = cv2.GaussianBlur(np.random.default_rng(5).normal(0, 1, clean.shape).astype(np.float32), (0, 0), px * 0.35)
+    wv = cv2.GaussianBlur(vm, (int(2 * px) | 1,) * 2, 0)
+    clean = clean * (1 - wv) + (smooth + 0.008 * grain) * wv
     # agujeros nuevos
     (ex, ey), (A, B), ang = DISC
     t = np.deg2rad(ang); R2 = np.array([[np.cos(t), -np.sin(t)], [np.sin(t), np.cos(t)]])
