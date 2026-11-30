@@ -225,8 +225,8 @@ page.Resources.XObject = pikepdf.Dictionary(ImMoto=im)
 
 F800 = f"{FONTS}/Montserrat-800Italic.ttf"; F700 = f"{FONTS}/Montserrat-700Italic.ttf"
 L, RX = CUT + 45, CUT + 818                             # ejes izquierdo y derecho (corte + margen)
-t1, cap1 = place(*text_paths(F800, "TAGADONA"), width=RX - L, left=L, top=CUT + 48)
-t2, _ = place(*text_paths(F700, "RACING", ls=.02), size=58, left=L, top=CUT + 48 + cap1 + 34)
+t1, cap1 = place(*text_paths(F800, "TAGADONA"), width=RX - L, left=L, top=CUT + 88)
+t2, _ = place(*text_paths(F700, "RACING", ls=.02), size=58, left=L, top=CUT + 88 + cap1 + 34)
 t3, _ = place(*text_paths(F800, "COMPRAVENTA"), size=36, right=RX, baseline=CUT + 1828)
 t4, _ = place(*text_paths(F800, "DE MOTOS"), size=54, right=RX, top=CUT + 1845)
 
