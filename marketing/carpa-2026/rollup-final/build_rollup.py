@@ -39,23 +39,37 @@ def _rev(segs):
         if sg[0] == 'l': out.append(('L', [tuple(sg[1])]))
         else: out.append(('C', [tuple(sg[3]), tuple(sg[2]), tuple(sg[1])]))
     return out
+def _superellipse(xc, yc, a, b, n, t0, t1, m=48):
+    """Arco de superelipse |x/a|^n + |y/b|^n = 1 (más «cuadrada» que un círculo si n > 2),
+    convertido en Béziers suaves (Catmull-Rom). En los extremos la curvatura es 0, así que
+    empalma sin quiebro con las barras rectas."""
+    def P(t):
+        c, s_ = np.cos(t), np.sin(t)
+        return np.array([xc + a * abs(c) ** (2 / n) * np.sign(c), yc + b * abs(s_) ** (2 / n) * np.sign(s_)])
+    ts = np.linspace(t0, t1, m + 1)
+    pts = [P(t) for t in ts]
+    d0 = pts[1] - pts[0]; d1 = pts[-1] - pts[-2]
+    ext = [pts[0] - np.array([np.sign(d0[0]) * np.linalg.norm(d0), 0])] + pts + [pts[-1] + np.array([np.sign(d1[0]) * np.linalg.norm(d1), 0])]
+    out = []
+    for i in range(1, len(ext) - 2):
+        p0, p1, p2, p3 = ext[i - 1], ext[i], ext[i + 1], ext[i + 2]
+        out.append(('C', [tuple(p1 + (p2 - p0) / 6), tuple(p2 - (p3 - p1) / 6), tuple(p2)]))
+    return out
+
 def R_paths():
     """«R» limpia: rectas y curvas del cuenco; solo los cortes contra la moto (faro y rueda)
     siguen la silueta del trazo original. Devuelve subtrayectos ('M'|'L'|'C'|'Z', puntos)."""
     top, ctr_top, ctr_bot, bowl_bot = 360.0, 485.5, 648.0, 770.0
-    p1 = [('M', [(-2, top)]), ('L', [(589, top)]),
-          ('C', [(612, 359), (630, 360), (643, 363)]),
-          ('C', [(735, 383), (824, 430), (824, 508)]),
-          ('C', [(824, 640), (760, 735), (714, 750)]),
-          ('C', [(670, 765), (620, 770), (579, bowl_bot)]),
-          ('L', [(471, bowl_bot)]), ('L', [(555, 867)])]
+    XO, XI, NSQ = 589.0, 599.0, 2.6                    # inicio del cuenco y «cuadratura» (2 = círculo)
+    p1 = [('M', [(-2, top)]), ('L', [(XO, top)])]
+    p1 += _superellipse(XO, (top + bowl_bot) / 2, 824 - XO, (bowl_bot - top) / 2, NSQ, -np.pi / 2, np.pi / 2)
+    p1 += [('L', [(471, bowl_bot)]), ('L', [(555, 867)])]
     p1 += _rev(_V[21:38])                                     # silueta del faro y las tijas
     p1 += [('L', [(322.0, 824.0)]),
            ('L', [(322 + SL * (824 - ctr_bot), ctr_bot)]),
-           ('L', [(598, ctr_bot)]),
-           ('C', [(645, 648), (679, 615), (679, 578)]),
-           ('C', [(679, 535), (645, 488), (605, 486)]),
-           ('L', [(599, ctr_top)]), ('L', [(-2, ctr_top)]), ('Z', [])]
+           ('L', [(XI, ctr_bot)])]
+    p1 += _superellipse(XI, (ctr_top + ctr_bot) / 2, 679 - XI, (ctr_bot - ctr_top) / 2, NSQ, np.pi / 2, -np.pi / 2)
+    p1 += [('L', [(-2, ctr_top)]), ('Z', [])]
     stem = [('M', [(173, 535)]), ('L', [(350, 535)]), ('L', [(61, 1369)])]
     stem += _rev(_V[70:76])                                   # silueta del neumático
     stem += [('L', [(-2, 1450)]), ('L', [(-2, 535 + 175 / SL)]), ('Z', [])]
@@ -151,7 +165,8 @@ inChat0 = np.asarray(cimg, dtype=np.float32) / 255
 inChat = np.asarray(cimg.filter(ImageFilter.MaxFilter(5)), dtype=np.float32) / 255
 # la foto trae un filo oscuro justo en el borde de la R antigua: se elimina en ~2 mm alrededor
 edgeDark = np.asarray(cimg.filter(ImageFilter.MaxFilter(13)), dtype=np.float32) / 255 * (1 - ss(lum, 60, 110))
-m0 = moto * (1 - creamlike * nearR) * (1 - inChat)   # la R antigua de la foto queda tapada; la pone el vector
+nearR10 = np.asarray(rimg.filter(ImageFilter.MaxFilter(61)), dtype=np.float32) / 255     # ~10 mm
+m0 = moto * (1 - creamlike * nearR10) * (1 - inChat)   # la R antigua de la foto queda tapada; la pone el vector
 # Zonas de contacto R–moto (bajo el faro y junto al neumático): ahí la foto ya trae el crema de la R
 # pegado a la moto, así que se muestra tal cual para no dejar un filo negro entre ambas.
 zimg = Image.new('L', (w2, h2), 0); dz = ImageDraw.Draw(zimg)
@@ -165,7 +180,34 @@ m0 = np.maximum(m0 * (1 - edgeDark), zone)
 b = Image.fromarray((m0 > .5).astype(np.uint8) * 255)
 opened = b.filter(ImageFilter.MinFilter(5)).filter(ImageFilter.MaxFilter(5))     # quita hilos < ~1,7 mm
 keep = np.asarray(opened.filter(ImageFilter.MaxFilter(7)), dtype=np.float32) / 255
+# El filtro de hilos solo se aplica junto a la «R» (donde están los restos); en el resto de la
+# moto no, para no comerse los aros finos y cromados.
+nearBand = np.asarray(rimg.filter(ImageFilter.MaxFilter(61)), dtype=np.float32) / 255
+keep = keep * nearBand + (1 - nearBand)
 mask = np.maximum(m0 * keep, zone)
+
+def _hull(pts):
+    pts = sorted(set(map(tuple, pts)))
+    cr = lambda o, a, b: (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    lo, up = [], []
+    for q in pts:
+        while len(lo) >= 2 and cr(lo[-2], lo[-1], q) <= 0: lo.pop()
+        lo.append(q)
+    for q in reversed(pts):
+        while len(up) >= 2 and cr(up[-2], up[-1], q) <= 0: up.pop()
+        up.append(q)
+    return lo[:-1] + up[:-1]
+# Faro: pieza sólida. Se rellena su contorno completo (aro oscuro incluido) para que ni el
+# fondo ni la «R» se cuelen por el borde.
+hx0, hx1, hy0, hy1 = int(345 * sx), int(510 * sx), int(957 * sy), int(1150 * sy)
+sub_ = lum[hy0:hy1, hx0:hx1]
+ys_, xs_ = np.where((sub_ > black_l + 12) & (sub_ < 200))   # aro y carcasa; el cristal queda dentro
+step = 3
+pts = np.stack([xs_[::step] + hx0, ys_[::step] + hy0], 1)
+himg = Image.new('L', (w2, h2), 0)
+ImageDraw.Draw(himg).polygon([tuple(map(float, q)) for q in _hull(pts)], fill=255)
+head = np.asarray(himg.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(1)), dtype=np.float32) / 255
+mask = np.maximum(mask, head)
 mask[: int(270 * sy), :] = 0                                                      # franja del título
 mask[int(1915 * sy):, int(420 * sx):] = 0                                         # texto fantasma de la foto
 mask = np.asarray(Image.fromarray((mask * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(.7)))
