@@ -96,7 +96,7 @@ class Rec(BasePen):
     def _curveToOne(self, a, b, c): self.ops.append(('C', [a, b, c]))
     def _closePath(self): self.ops.append(('Z', []))
 
-def text_paths(fontfile, text, ls=0.0):
+def text_paths(fontfile, text, ls=0.0, shear=0.0):
     """Contornos en unidades de fuente (y hacia arriba), con kerning de HarfBuzz. ls en em."""
     blob = hb.Blob.from_file_path(fontfile); face = hb.Face(blob); font = hb.Font(face)
     buf = hb.Buffer(); buf.add_str(text); buf.guess_segment_properties(); hb.shape(font, buf, {"kern": True})
@@ -106,6 +106,8 @@ def text_paths(fontfile, text, ls=0.0):
         pen = Rec(gs); gs[order[info.codepoint]].draw(pen)
         for op, pts in pen.ops: ops.append((op, [(px + x + pos.x_offset, py + pos.y_offset) for px, py in pts]))
         x += pos.x_advance + ls * upm
+    if shear:
+        ops = [(op, [(px + shear * py, py) for px, py in pts]) for op, pts in ops]
     return ops, upm
 
 def place(ops, upm, *, size=None, width=None, left=None, right=None, top=None, baseline=None):
@@ -211,24 +213,51 @@ mask = np.maximum(mask, head)
 mask[: int(270 * sy), :] = 0                                                      # franja del título
 mask[int(1915 * sy):, int(420 * sx):] = 0                                         # texto fantasma de la foto
 mask = np.asarray(Image.fromarray((mask * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(.7)))
+# --- retoque de la moto (limpieza, disco, pinza, sombras, gris neutro)
+import cv2
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import retoque_moto as RM
+cream_keep = ss(lum, 200, 222) * nearR10                               # crema de contacto con la «R»
+keep_full = cv2.resize(cream_keep.astype(np.float32), (W, H), interpolation=cv2.INTER_LINEAR)
+photo_new, cal_a, informe = RM.process(np.asarray(photo), W / 860.4, keep_full)
+print('retoque', informe)
+cal_h = cv2.resize(cal_a, (w2, h2), interpolation=cv2.INTER_AREA)
+mask = np.maximum(mask, (cal_h * 255).astype(np.uint8))
+_buf = io.BytesIO(); Image.fromarray(photo_new, 'CMYK').save(_buf, 'JPEG', quality=93, subsampling=0)
+JPEG_NEW = _buf.getvalue()
 Image.fromarray(mask).save(OUT.replace('.pdf', '-mascara.png'))
 
 # ------------------------------------------------------------------ 5 · montaje sobre la plantilla
 pdf = pikepdf.open(TEMPLATE)
 del pdf.pages[0]                                     # la hoja de instrucciones
 page = pdf.pages[0]
-im = pdf.copy_foreign(img_obj)
+im = pdf.make_stream(JPEG_NEW, Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Image, Width=W, Height=H,
+                     ColorSpace=pikepdf.Name.DeviceCMYK, BitsPerComponent=8, Filter=pikepdf.Name.DCTDecode,
+                     Decode=pikepdf.Array([1, 0] * 4))          # JPEG CMYK de Adobe (invertido)
 im.SMask = pdf.make_stream(zlib.compress(mask.tobytes(), 9), Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Image,
                            Width=w2, Height=h2, ColorSpace=pikepdf.Name.DeviceGray, BitsPerComponent=8,
                            Filter=pikepdf.Name.FlateDecode)
 page.Resources.XObject = pikepdf.Dictionary(ImMoto=im)
 
 F800 = f"{FONTS}/Montserrat-800Italic.ttf"; F700 = f"{FONTS}/Montserrat-700Italic.ttf"
-L, RX = CUT + 45, CUT + 818                             # ejes izquierdo y derecho (corte + margen)
-t1, cap1 = place(*text_paths(F800, "TAGADONA"), width=RX - L, left=L, top=CUT + 88)
-t2, _ = place(*text_paths(F700, "RACING", ls=.02), size=58, left=L, top=CUT + 88 + cap1 + 34)
-t3, _ = place(*text_paths(F800, "COMPRAVENTA"), size=36, right=RX, baseline=CUT + 1828)
-t4, _ = place(*text_paths(F800, "DE MOTOS"), size=54, right=RX, top=CUT + 1845)
+FWIDE = f"{FONTS}/Archivo-ExpandedSemiBoldItalic.ttf"
+SH = 0.08                                               # inclinación extra (~4,6°), como el modelo
+L, RX = CUT + 45, CUT + 850 - 45                        # márgenes iguales: 45 mm a cada lado del corte
+t1, cap1 = place(*text_paths(F700, "TAGADONA", ls=-.02, shear=SH), width=RX - L, left=L, top=CUT + 88)
+t2, _ = place(*text_paths(FWIDE, "RACING", ls=.03, shear=SH), width=(RX - L) * 0.61, left=L - 6, top=CUT + 88 + cap1 + 26)
+t3, _ = place(*text_paths(F700, "COMPRAVENTA", ls=.01, shear=SH), size=36, right=RX, baseline=CUT + 1828)
+t4, _ = place(*text_paths(F800, "DE MOTOS", ls=-.01, shear=SH), size=54, right=RX, top=CUT + 1845)
+
+def flatten_mm(sub, n=12):
+    pts, cur = [], None
+    for op, ps in sub:
+        if op in 'ML': cur = ps[0]; pts.append(cur)
+        elif op == 'C':
+            p0, (p1, p2, p3) = np.array(cur), map(np.array, ps)
+            for t in np.linspace(0, 1, n)[1:]:
+                pts.append(tuple((1 - t) ** 3 * p0 + 3 * (1 - t) ** 2 * t * p1 + 3 * (1 - t) * t * t * p2 + t ** 3 * p3))
+            cur = ps[2]
+    return pts
 
 def split(ops):  # en subtrayectos para el relleno no-cero
     subs, cur = [], []
@@ -238,11 +267,31 @@ def split(ops):  # en subtrayectos para el relleno no-cero
     if cur: subs.append(cur)
     return subs
 
+# sombra difusa (imagen negra con máscara suave) bajo el texto inferior
+_pts = [p for op, pts in t3 + t4 for p in pts]
+sx0, sy0 = min(p[0] for p in _pts) - 25, min(p[1] for p in _pts) - 25
+sx1, sy1 = max(p[0] for p in _pts) + 25, max(p[1] for p in _pts) + 25
+SPX = 6                                                        # px por mm (~150 ppp)
+sw_, sh_ = int((sx1 - sx0) * SPX), int((sy1 - sy0) * SPX)
+_sm = Image.new('L', (sw_, sh_), 0); _d = ImageDraw.Draw(_sm)
+for sub in split(t3) + split(t4):
+    _d.polygon([((x - sx0 + 3) * SPX, (y - sy0 + 4) * SPX) for x, y in flatten_mm(sub)], fill=235)
+_sm = _sm.filter(ImageFilter.GaussianBlur(5 * SPX))
+shadow_base = pdf.make_stream(zlib.compress(bytes([int(v * 255) for v in BLACK]) * (sw_ * sh_), 9), Type=pikepdf.Name.XObject,
+                              Subtype=pikepdf.Name.Image, Width=sw_, Height=sh_, ColorSpace=pikepdf.Name.DeviceCMYK,
+                              BitsPerComponent=8, Filter=pikepdf.Name.FlateDecode)
+shadow_base.SMask = pdf.make_stream(zlib.compress(np.asarray(_sm).tobytes(), 9), Type=pikepdf.Name.XObject,
+                                    Subtype=pikepdf.Name.Image, Width=sw_, Height=sh_, ColorSpace=pikepdf.Name.DeviceGray,
+                                    BitsPerComponent=8, Filter=pikepdf.Name.FlateDecode)
+page.Resources.XObject.ImSombra = shadow_base
+shadow_ops = f"q\n{(sx1 - sx0) * K:.3f} 0 0 {(sy1 - sy0) * K:.3f} {sx0 * K:.3f} {PH - sy1 * K:.3f} cm\n/ImSombra Do\nQ\n"
+
 art = ("q\n" + f"{' '.join(map(str, BLACK))} k\n0 0 {PW} {PH} re\nf\n"
        + fill(R_paths(), CREAM)
        + fill([[('M', [(322, 824)]), ('L', [(471, 770)]), ('L', tuple([tuple(np.array([471, 770]) + LEG * 260)])),
                 ('L', [tuple(np.array([322, 824]) + LEG * 260)]), ("Z", [])]], CREAM)   # base crema bajo el faro
        + f"q\n{PW} 0 0 {PH} 0 0 cm\n/ImMoto Do\nQ\n"
+       + shadow_ops
        + fill(split(t1), CREAM) + fill(split(t2), ORANGE) + fill(split(t3), CREAM) + fill(split(t4), CREAM)
        + "Q\n")
 c = page.Contents.read_bytes().decode('latin1')
