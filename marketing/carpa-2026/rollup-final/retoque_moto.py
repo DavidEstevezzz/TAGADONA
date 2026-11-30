@@ -84,7 +84,7 @@ def disc_rework(L, px, box):
     t = np.deg2rad(ang); R2 = np.array([[np.cos(t), -np.sin(t)], [np.sin(t), np.cos(t)]])
     SS = 4
     hole_m = np.zeros((h * SS, w * SS), np.uint8); lip_m = np.zeros_like(hole_m)
-    N, rh, drawn = 44, 0.021, 0
+    N, rh, drawn = 16, 0.027, 0                     # 2 filas × 16 = 32 agujeros, como un disco real
     visu8 = vis.astype(np.uint8)
     for rr, off in ((0.925, 0.0), (0.842, 0.5)):
         for q in range(N):
@@ -177,6 +177,28 @@ def caliper(L, px, box, rho_i=0.90, rho_o=1.30, y_top=1493, y_bot=1621):
     return full
 
 
+def caliper_touchup(L, px, box=(500, 1488, 572, 1625)):
+    """Retoque menor de la pinza original, sin cambiar su forma: suaviza el ruido de la ampliación
+    (filtro bilateral, respeta los bordes), rebaja los brillos quemados y atenúa las manchas blancas
+    sueltas que parecen agujeros."""
+    X0, Y0, X1, Y1 = [int(v * px) for v in box]
+    sub = L[Y0:Y1, X0:X1]
+    u8 = (sub * 255).astype(np.uint8)
+    sm = cv2.bilateralFilter(u8, int(1.6 * px) | 1, 40, px * 1.2).astype(np.float32) / 255
+    med = cv2.medianBlur(u8, int(5 * px) | 1).astype(np.float32) / 255
+    spots = ((sm - med) > 0.20).astype(np.uint8)
+    n, lab, st, _ = cv2.connectedComponentsWithStats(spots, 8)
+    small = np.zeros(n, bool); small[1:] = st[1:, 4] < (4.5 * px) ** 2
+    sp = cv2.GaussianBlur((small[lab]).astype(np.float32), (0, 0), px * 0.6)
+    out = sm * (1 - 0.75 * sp) + med * 0.75 * sp
+    out = np.where(out > 0.80, 0.80 + (out - 0.80) * 0.4, out)          # brillos quemados
+    feather = np.ones_like(out)
+    f = int(3 * px)
+    feather[:f, :] *= np.linspace(0, 1, f)[:, None]; feather[-f:, :] *= np.linspace(1, 0, f)[:, None]
+    feather[:, :f] *= np.linspace(0, 1, f)[None, :]; feather[:, -f:] *= np.linspace(1, 0, f)[None, :]
+    L[Y0:Y1, X0:X1] = sub * (1 - feather) + out * feather
+
+
 def lift_shadows(L, Lbg, gamma=0.86):
     t = np.clip((L - Lbg) / (1 - Lbg), 0, 1)
     return np.where(L > Lbg, Lbg + (1 - Lbg) * t ** gamma, L)
@@ -197,7 +219,8 @@ def process(photo_cmyk_u8, px, keep_original):
     rep = {}
     L, rep['puntos_limpiados_px'] = remove_specks(L, px)
     rep['agujeros_disco'] = disc_rework(L, px, (232, 1385, 600, 1815))
-    cal_a = caliper(L, px, (470, 1460, 610, 1650))
+    caliper_touchup(L, px)
+    cal_a = np.zeros(L.shape, np.float32)          # la pinza original se conserva
     L = lift_shadows(L, Lbg)
     neu = to_neutral_cmyk(L, Lbg)
     orig = photo_cmyk_u8.astype(np.float32) / 255
