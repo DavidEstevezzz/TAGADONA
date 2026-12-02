@@ -12,7 +12,6 @@ import tipografia as T
 
 W, H, M = 2000, 1000, 110
 LX, LY, LD = 1000, 318, 430                 # logo: centro y diámetro
-OUT = Path(sys.argv[1]); OUT.mkdir(parents=True, exist_ok=True)
 LOGO = re.search(r"<svg[^>]*>(.*)</svg>", (Path(__file__).resolve().parents[1] / "v2" / "logo-calco.svg").read_text(), re.S).group(1)
 CR, OR, BK = T.CREMA_RGB, T.NARANJA_RGB, T.NEGRO_RGB
 GR = "#2a2420"                               # gris cálido de los detalles
@@ -187,8 +186,10 @@ def bandera():
 DISENOS = [("D1-tacometro", "Cuentarrevoluciones", tacometro), ("D2-focos", "Focos de taller", focos),
            ("D3-huellas", "Huellas de frenada", huellas), ("D4-estelas", "Estelas de velocidad", estelas),
            ("D5-paddock", "Marcos de paddock", paddock), ("D6-bandera", "Bandera ondeando", bandera)]
-TXT = textos()
-for slug, _, fn in DISENOS:
-    svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}">{DEFS}{fn()}{logo()}{TXT}</svg>'
-    (OUT / f"lona2-{slug}.svg").write_text(svg)
-print("OK", len(DISENOS))
+if __name__ == '__main__':
+  OUT = Path(sys.argv[1]); OUT.mkdir(parents=True, exist_ok=True)
+  TXT = textos()
+  for slug, _, fn in DISENOS:
+      svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}">{DEFS}{fn()}{logo()}{TXT}</svg>'
+      (OUT / f"lona2-{slug}.svg").write_text(svg)
+  print("OK", len(DISENOS))
