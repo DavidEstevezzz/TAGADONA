@@ -1,0 +1,78 @@
+"""Sistema tipográfico común de las piezas de Tagadona Racing (roll-up, lona, alfombra, carpa).
+
+Todas las piezas usan las mismas tres voces, convertidas a contornos vectoriales:
+  TITULAR    Montserrat Bold Italic + 4,6° de inclinación extra   (TAGADONA, COMPRAVENTA…)
+  DESTACADO  Archivo Expanded SemiBold Italic + 4,6°, en naranja   (RACING, DE MOTOS…)
+  APOYO      Montserrat SemiBold Italic + 4,6°                     (web, teléfono, lugar)
+Fuentes: Google Fonts (licencia OFL), en ./fuentes.
+"""
+from pathlib import Path
+import uharfbuzz as hb
+from fontTools.ttLib import TTFont
+from fontTools.pens.basePen import BasePen
+
+FUENTES = Path(__file__).parent / "fuentes"
+SH = 0.08                                     # inclinación extra común (~4,6°)
+TITULAR = dict(font=FUENTES / "Montserrat-700Italic.ttf", ls=-0.02)
+TITULAR_FUERTE = dict(font=FUENTES / "Montserrat-800Italic.ttf", ls=-0.01)
+DESTACADO = dict(font=FUENTES / "Archivo-ExpandedSemiBoldItalic.ttf", ls=0.03)
+APOYO = dict(font=FUENTES / "Montserrat-600Italic.ttf", ls=0.04)
+
+CREMA_RGB, NARANJA_RGB, NEGRO_RGB = "#FBF6EF", "#E0782C", "#121010"
+CREMA_CMYK = (0.0, 0.02, 0.045, 0.0)
+NARANJA_CMYK = (0.09, 0.60, 0.92, 0.01)
+NEGRO_CMYK = (0.76, 0.71, 0.64, 0.90)
+
+
+class _Rec(BasePen):
+    def __init__(self, gs): super().__init__(gs); self.ops = []
+    def _moveTo(self, p): self.ops.append(('M', [p]))
+    def _lineTo(self, p): self.ops.append(('L', [p]))
+    def _curveToOne(self, a, b, c): self.ops.append(('C', [a, b, c]))
+    def _qCurveToOne(self, a, b):
+        p0 = self._getCurrentPoint()
+        c1 = (p0[0] + 2 / 3 * (a[0] - p0[0]), p0[1] + 2 / 3 * (a[1] - p0[1]))
+        c2 = (b[0] + 2 / 3 * (a[0] - b[0]), b[1] + 2 / 3 * (a[1] - b[1]))
+        self.ops.append(('C', [c1, c2, b]))
+    def _closePath(self): self.ops.append(('Z', []))
+
+
+def text_paths(estilo, text, shear=SH):
+    """Contornos en unidades de fuente (y hacia arriba), con kerning e inclinación común."""
+    fontfile, ls = str(estilo['font']), estilo['ls']
+    blob = hb.Blob.from_file_path(fontfile); face = hb.Face(blob); font = hb.Font(face)
+    buf = hb.Buffer(); buf.add_str(text); buf.guess_segment_properties(); hb.shape(font, buf, {"kern": True})
+    tt = TTFont(fontfile); gs = tt.getGlyphSet(); order = tt.getGlyphOrder(); upm = tt['head'].unitsPerEm
+    x, ops = 0, []
+    for info, pos in zip(buf.glyph_infos, buf.glyph_positions):
+        pen = _Rec(gs); gs[order[info.codepoint]].draw(pen)
+        for op, pts in pen.ops:
+            ops.append((op, [(px + x + pos.x_offset, py + pos.y_offset) for px, py in pts]))
+        x += pos.x_advance + ls * upm
+    ops = [(op, [(px + shear * py, py) for px, py in pts]) for op, pts in ops]
+    return ops, upm
+
+
+def bbox(ops):
+    xs = [p[0] for _, pts in ops for p in pts]; ys = [p[1] for _, pts in ops for p in pts]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def place(ops, *, size=None, width=None, left=None, right=None, cx=None, top=None, baseline=None, cap=None):
+    """Escala y coloca un texto en mm (y hacia abajo). size = altura de versal; cap = altura de versal
+    de referencia en unidades de fuente (por defecto, la del propio texto)."""
+    x0, _, x1, y1 = bbox(ops)
+    cap = cap or y1
+    s = (width / (x1 - x0)) if width else size / cap
+    if left is not None: ox = left - x0 * s
+    elif right is not None: ox = right - x1 * s
+    else: ox = cx - (x0 + x1) / 2 * s
+    oy = baseline if baseline is not None else top + cap * s
+    return [(op, [(ox + px * s, oy - py * s) for px, py in pts]) for op, pts in ops], s
+
+
+def svg_d(ops):
+    out = []
+    for op, pts in ops:
+        out.append(op + " ".join(f"{x:.2f} {y:.2f}" for x, y in pts))
+    return "".join(out)
