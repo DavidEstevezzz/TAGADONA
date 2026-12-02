@@ -2,7 +2,7 @@
 
 Todas las piezas usan las mismas tres voces, convertidas a contornos vectoriales:
   TITULAR    Montserrat Bold Italic + 4,6° de inclinación extra   (TAGADONA, COMPRAVENTA…)
-  DESTACADO  Archivo Expanded SemiBold Italic + 4,6°, en naranja   (RACING, DE MOTOS…)
+  DESTACADO  Archivo Expanded SemiBold Italic + 4,6°, en naranja   (RACING)
   APOYO      Montserrat SemiBold Italic + 4,6°                     (web, teléfono, lugar)
 Fuentes: Google Fonts (licencia OFL), en ./fuentes.
 Regla: una misma línea de texto va SIEMPRE en una sola voz (misma fuente, tamaño y espaciado); el
