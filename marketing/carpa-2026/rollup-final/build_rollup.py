@@ -30,6 +30,7 @@ ORANGE = (0.09, 0.60, 0.92, 0.01)
 # ------------------------------------------------------------------ 1 · geometría de la «R» (mm, y hacia abajo)
 SL = 0.335                          # inclinación de la cursiva (dx/dy)
 LEG = np.array([0.658, 0.753])      # dirección de la pierna
+LEG_LEN = 205.0                     # largo de la pata por detrás de la moto (mm, desde el arranque)
 import json, os
 _V = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'chatgpt_vectores.json')))[0]['segs']
 def _rev(segs):
@@ -63,8 +64,9 @@ def R_paths():
     XO, XI, NSQ = 589.0, 599.0, 2.6                    # inicio del cuenco y «cuadratura» (2 = círculo)
     p1 = [('M', [(-2, top)]), ('L', [(XO, top)])]
     p1 += _superellipse(XO, (top + bowl_bot) / 2, 824 - XO, (bowl_bot - top) / 2, NSQ, -np.pi / 2, np.pi / 2)
-    p1 += [('L', [(471, bowl_bot)]), ('L', [(555, 867)])]
-    p1 += _rev(_V[21:38])                                     # silueta del faro y las tijas
+    # la pata sigue recta por detrás de la moto; la moto (foto) la tapa con su propio contorno
+    lt_, rt_ = np.array([322.0, 824.0]), np.array([471.0, bowl_bot])
+    p1 += [('L', [tuple(rt_)]), ('L', [tuple(rt_ + LEG * LEG_LEN)]), ('L', [tuple(lt_ + LEG * LEG_LEN)])]
     p1 += [('L', [(322.0, 824.0)]),
            ('L', [(322 + SL * (824 - ctr_bot), ctr_bot)]),
            ('L', [(XI, ctr_bot)])]
@@ -174,7 +176,6 @@ m0 = moto * (1 - creamlike * nearR10) * (1 - inChat)   # la R antigua de la foto
 zimg = Image.new('L', (w2, h2), 0); dz = ImageDraw.Draw(zimg)
 lt, rt = np.array([322.0, 824.0]), np.array([471.0, 770.0])
 _n = (rt - lt) / np.linalg.norm(rt - lt); lt, rt = lt + _n * 6, rt - _n * 6        # 6 mm dentro de cada borde
-dz.polygon([(x * sx, y * sy) for x, y in (tuple(lt), tuple(rt), tuple(rt + LEG * 260), tuple(lt + LEG * 260))], fill=255)
 dz.polygon([(x * sx, y * sy) for x, y in ((8, 1250), (140, 1250), (95, 1520), (8, 1520))], fill=255)
 zone = np.asarray(zimg.filter(ImageFilter.GaussianBlur(4)), dtype=np.float32) / 255 * (1 - inChat)
 zone = zone * (1 - edgeDark)
@@ -210,6 +211,26 @@ himg = Image.new('L', (w2, h2), 0)
 ImageDraw.Draw(himg).polygon([tuple(map(float, q)) for q in _hull(pts)], fill=255)
 head = np.asarray(himg.filter(ImageFilter.MinFilter(3)).filter(ImageFilter.GaussianBlur(1)), dtype=np.float32) / 255
 mask = np.maximum(mask, head)
+import cv2 as _cv
+_rv = np.asarray(rimg) > 127
+_vis = _rv & (_cv.dilate((inChat0 > 0.5).astype(np.uint8), np.ones((7, 7), np.uint8)) > 0)   # parte visible de la R
+_behind = _rv & ~_vis
+# En la pata oculta se muestra la foto (la moto tapa la R con su propio contorno). Solo los píxeles
+# casi negros conectados con la parte visible de la R (la línea negra entre R y moto) se vuelven
+# transparentes, para que ahí se vea el crema; los huecos negros encerrados en la moto siguen negros.
+_dark = lum < black_l + 40
+_cand = _behind & _dark
+_n, _lab = _cv.connectedComponents((_cand | _vis).astype(np.uint8), connectivity=8)
+_touch = np.zeros(_n, bool); _touch[np.unique(_lab[_vis])] = True
+_open = _cand & _touch[_lab]
+_soft = ss(lum, black_l + 22, black_l + 48)                # opacidad de la moto según su brillo
+_bh = _behind.astype(np.float32)
+mask = mask * (1 - _bh) + _bh * np.where(_open, _soft, 1.0)
+print('línea R–moto convertida en crema (px):', int(_open.sum()))
+# el final de la pata oculta no debe asomar: la foto cubre 3 mm más allá de su contorno
+_cover = _cv.dilate((_behind & ~_open).astype(np.uint8), np.ones((19, 19), np.uint8)) > 0
+_cover &= ~_behind & ~(_cv.dilate(_vis.astype(np.uint8), np.ones((5, 5), np.uint8)) > 0)
+mask = np.where(_cover, 1.0, mask)
 mask[: int(270 * sy), :] = 0                                                      # franja del título
 mask[int(1915 * sy):, int(420 * sx):] = 0                                         # texto fantasma de la foto
 mask = np.asarray(Image.fromarray((mask * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(.7)))
@@ -297,8 +318,6 @@ shadow_ops = f"q\n{(sx1 - sx0) * K:.3f} 0 0 {(sy1 - sy0) * K:.3f} {sx0 * K:.3f} 
 
 art = ("q\n" + f"{' '.join(map(str, BLACK))} k\n0 0 {PW} {PH} re\nf\n"
        + fill(R_paths(), CREAM)
-       + fill([[('M', [tuple(lt)]), ('L', [tuple(rt)]), ('L', [tuple(rt + LEG * 8)]),
-                ('L', [tuple(lt + LEG * 8)]), ("Z", [])]], CREAM)   # base crema (solo en la línea de contacto, dentro de la zona)
        + f"q\n{PW} 0 0 {PH} 0 0 cm\n/ImMoto Do\nQ\n"
        + shadow_ops
        + fill(split(t1), CREAM) + fill(split(t2), ORANGE) + fill(split(t3), CREAM) + fill(split(t4), CREAM)
