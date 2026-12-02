@@ -194,7 +194,47 @@ def disc_rework(L, px, box):
     # bordes perfectos
     clean0 = clean.copy()
     clean, Eo, Ei = regularize_disc_edges(clean, sub, px, x0, y0, rho, phi, ringC)
-    clean = clean * (1 - keep_reg) + clean0 * keep_reg               # cerca de la horquilla no se reajusta el borde
+    # El borde EXTERIOR se corrige hasta tocar la horquilla (2 mm de margen); el resto de la corrección
+    # (borde interior y superficie) se desvanece antes, porque ahí el disco está en penumbra.
+    ro_, _ = _ell_rho(Xmm, Ymm, Eo)
+    outer_band = cv2.GaussianBlur((np.abs(ro_ - 1) < 0.07).astype(np.float32), (int(2 * px) | 1,) * 2, 0)
+    keep_small = cv2.GaussianBlur(cv2.dilate(occ, ell_(2)).astype(np.float32), (int(1.2 * px) | 1,) * 2, 0)
+    keep_eff = keep_reg * (1 - outer_band) + keep_small * outer_band
+    clean = clean * (1 - keep_eff) + clean0 * keep_eff               # cerca de la horquilla no se reajusta el resto
+    # Junto a la horquilla: cara del disco limpia, con el tono del metal extrapolado y una sombra de
+    # contacto suave que crece hacia la horquilla (sin cortes rectos ni motas).
+    ri_, _ = _ell_rho(Xmm, Ymm, Ei)
+    face_soft = np.clip((1 - ro_) / 0.004, 0, 1) * np.clip((ri_ - 1) / 0.006, 0, 1)
+    occ_d = cv2.dilate(occ, ell_(1))
+    dmm = cv2.distanceTransform((1 - occ_d).astype(np.uint8), cv2.DIST_L2, 5) / px
+    far = ((face_soft > 0.99) & (keep_reg < 0.15)).astype(np.float32)
+    # tono del metal como perfil a lo largo del anillo (por ángulo), interpolado por detrás de la horquilla
+    _, phi_o = _ell_rho(Xmm, Ymm, Eo)
+    nb = 360
+    bi = ((phi_o + np.pi) / (2 * np.pi) * nb).astype(int) % nb
+    fb = far > 0
+    sums = np.bincount(bi[fb], weights=clean[fb], minlength=nb); cnt = np.bincount(bi[fb], minlength=nb)
+    ok = cnt > 40
+    idx = np.arange(nb)
+    prof = np.interp(idx, np.r_[idx[ok] - nb, idx[ok], idx[ok] + nb], np.tile(sums[ok] / cnt[ok], 3))
+    kern = np.ones(21) / 21
+    prof = np.convolve(np.r_[prof[-10:], prof, prof[:10]], kern, 'same')[10:-10]
+    fpos = ((phi_o + np.pi) / (2 * np.pi) * nb) % nb                # posición continua (sin bandas)
+    tone_far = np.interp(fpos.ravel(), np.r_[idx, nb], np.r_[prof, prof[0]]).reshape(fpos.shape).astype(np.float32)
+    rim_ = np.clip(1 - np.abs(ro_ - 1) / 0.012, 0, 1) * (ro_ < 1)
+    synth = tone_far * (1 - 0.45 * np.exp(-dmm / 9.0)) * (1 - 0.18 * rim_)
+    grain2 = cv2.GaussianBlur(np.random.default_rng(11).normal(0, 1, clean.shape).astype(np.float32), (0, 0), px * 0.4)
+    synth = synth + 0.006 * grain2
+    w_face = keep_reg * face_soft * (1 - keep_small)
+    clean = clean * (1 - w_face) + synth * w_face
+    # motas oscuras sueltas en la cara del disco (< 2,5 mm)
+    u8c = (np.clip(clean, 0, 1) * 255).astype(np.uint8)
+    medc = cv2.medianBlur(u8c, int(5 * px) | 1).astype(np.float32) / 255
+    dk = ((medc - clean) > 0.06) & (face_soft > 0.99)
+    n_, lab_, st_, _ = cv2.connectedComponentsWithStats(dk.astype(np.uint8), 8)
+    sm_ = np.zeros(n_, bool); sm_[1:] = st_[1:, 4] < (2.5 * px) ** 2
+    spk = cv2.dilate(sm_[lab_].astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+    clean = np.where(spk, medc, clean)
     vis = vis | ((rho > 0.745) & (rho < 0.985) & (clean > 0.38))
     vis &= ~occ_near.astype(bool)
     # agujeros nuevos
@@ -317,6 +357,105 @@ def caliper_touchup(L, px, box=(500, 1488, 572, 1625)):
     L[Y0:Y1, X0:X1] = sub * (1 - feather) + out * feather
 
 
+EI = ((399.0, 1600.76), (184.33, 268.49), 173.16)               # elipse del borde interior del disco
+TAB_HOLES = [(380.8, 1482.5), (333.5, 1524.5), (319.8, 1611.6), (351.1, 1680.7), (403.5, 1714.8), (461.0, 1678.0)]
+
+
+def tab_holes(L, px, box=(232, 1385, 600, 1815)):
+    """Pestañas que unen el disco a su soporte: cada agujero deforme se sustituye por uno redondo,
+    en su mismo centro, todos del mismo tamaño y en la perspectiva del disco. Solo se toca el agujero."""
+    x0, y0, x1, y1 = box
+    X0, Y0, X1, Y1 = [int(v * px) for v in box]
+    sub = L[Y0:Y1, X0:X1].copy()
+    h, w = sub.shape
+    ell_ = lambda mm: cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (int(mm * px) | 1,) * 2)
+    (ex, ey), (A, B), ang = DISC
+    SS, rh = 4, 0.031
+    old = np.zeros((h, w), np.uint8)
+    hole_m = np.zeros((h * SS, w * SS), np.uint8); lip_m = np.zeros_like(hole_m)
+    for cx, cy in TAB_HOLES:
+        jx, jy = int((cx - x0) * px), int((cy - y0) * px)
+        r = int(10 * px)
+        win = sub[jy - r:jy + r, jx - r:jx + r]
+        d = (win < 0.45).astype(np.uint8)
+        n, lab, st, cen = cv2.connectedComponentsWithStats(d, 8)
+        if n > 1:
+            # componente oscura que contiene (o está más cerca de) el centro
+            k = lab[r, r] if lab[r, r] else 1 + int(np.argmin([np.hypot(*(cen[i] - r)) for i in range(1, n)]))
+            blob = (lab == k).astype(np.uint8)
+            if blob.sum() / px ** 2 < 200:
+                old[jy - r:jy + r, jx - r:jx + r] |= blob
+                mcx, mcy = cen[k]; cx, cy = (jx - r + mcx) / px + x0, (jy - r + mcy) / px + y0
+        c = (int((cx - x0) * px * SS), int((cy - y0) * px * SS))
+        axs = (int(rh * A / 2 * px * SS), int(rh * B / 2 * px * SS))
+        cv2.ellipse(hole_m, c, axs, ang, 0, 360, 255, -1, cv2.LINE_AA)
+        o = 0.28 * axs[0]
+        cv2.ellipse(lip_m, (int(c[0] - o), int(c[1] - o)), axs, ang, 0, 360, 255, -1, cv2.LINE_AA)
+    old = cv2.dilate(old, ell_(2.5))
+    clean = cv2.inpaint((sub * 255).astype(np.uint8), old, int(4 * px), cv2.INPAINT_TELEA).astype(np.float32) / 255
+    hole_a = cv2.resize(hole_m, (w, h), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
+    lip_a = cv2.resize(lip_m, (w, h), interpolation=cv2.INTER_AREA).astype(np.float32) / 255
+    wall = np.clip(hole_a - lip_a, 0, 1)
+    out = clean * (1 - hole_a) + 0.05 * hole_a * lip_a + clean * 0.62 * wall
+    L[Y0:Y1, X0:X1] = out
+    return len(TAB_HOLES)
+
+
+WHEEL = ((380.19, 1618.68), (387.33, 576.52), 0.027)            # elipse del borde de la llanta (mm)
+
+
+def wheel_rings(L, px, rho_lo=0.80, rho_hi=1.04, th_lo=15.0, th_hi=262.0):
+    """Aros de la llanta: se alinean con su curva media para que sean elipses limpias, sin «bocados».
+    Se estima, en coordenadas polares de la rueda, el pequeño desplazamiento radial de cada punto
+    respecto a la versión suavizada a lo largo del aro (flujo óptico 1D) y se desplaza la imagen
+    original esa cantidad: los bordes quedan en su sitio ideal y no se pierde nitidez."""
+    (ex, ey), (A, B), ang = WHEEL
+    t = np.deg2rad(ang); ct, st = np.cos(t), np.sin(t)
+    dth, drh = 0.25, 0.0005
+    TH = np.deg2rad(np.arange(0, 360, dth)); RH = np.arange(0.70, 1.15, drh)
+    T, Rr = np.meshgrid(TH, RH)
+    u = Rr * A / 2 * np.cos(T); v = Rr * B / 2 * np.sin(T)
+    Xs = ex + u * ct - v * st; Ys = ey + u * st + v * ct
+    un = cv2.remap(L, (Xs * px).astype(np.float32), (Ys * px).astype(np.float32), cv2.INTER_LINEAR, borderValue=0)
+    from scipy.ndimage import median_filter
+    ref = median_filter(un, size=(1, int(12 / dth) | 1), mode='wrap')            # mediana a lo largo del aro (sin radios)
+    ref = cv2.GaussianBlur(ref, (0, 0), sigmaX=3 / dth, sigmaY=0.0001)
+    d = np.zeros_like(un)
+    win = (int(3 / dth) | 1, int(0.010 / drh) | 1)
+    rows = np.arange(un.shape[0], dtype=np.float32)[:, None].repeat(un.shape[1], 1)
+    cols = np.arange(un.shape[1], dtype=np.float32)[None, :].repeat(un.shape[0], 0)
+    for _ in range(5):
+        Iw = cv2.remap(un, cols, rows - d / drh, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        Iy = cv2.Sobel(cv2.GaussianBlur(Iw, (0, 0), 1.5), cv2.CV_32F, 0, 1, ksize=3) / 8 / drh
+        num = cv2.boxFilter(Iy * (Iw - ref), -1, win); den = cv2.boxFilter(Iy * Iy, -1, win) + 1e-3 / drh
+        d = np.clip(d + num / den, -0.007, 0.007)
+        d = cv2.GaussianBlur(d, (0, 0), sigmaX=2.0 / dth, sigmaY=0.006 / drh)
+    # zona de trabajo (aros visibles) con transiciones suaves
+    thd = np.rad2deg(T)
+    wz = (np.clip((Rr - rho_lo) / 0.015, 0, 1) * np.clip((rho_hi - Rr) / 0.015, 0, 1) *
+          np.clip((thd - th_lo) / 6, 0, 1) * np.clip((th_hi - thd) / 6, 0, 1))
+    d = d * wz
+    # llevar el campo de desplazamiento a la imagen y remuestrear el original
+    bx0, by0 = int((ex - A / 2 * rho_hi - 5) * px), int((ey - B / 2 * rho_hi - 5) * px)
+    bx1, by1 = int((ex + A / 2 * rho_hi + 5) * px), int((ey + B / 2 * rho_hi + 5) * px)
+    bx0, by0 = max(bx0, 0), max(by0, 0); bx1, by1 = min(bx1, L.shape[1]), min(by1, L.shape[0])
+    gy, gx = np.mgrid[by0:by1, bx0:bx1].astype(np.float32)
+    X, Y = gx / px, gy / px
+    dx, dy = X - ex, Y - ey
+    uu = dx * ct + dy * st; vv = -dx * st + dy * ct
+    rho = np.sqrt((uu / (A / 2)) ** 2 + (vv / (B / 2)) ** 2); th = np.mod(np.arctan2(vv / (B / 2), uu / (A / 2)), 2 * np.pi)
+    ci = (th / np.deg2rad(dth)).astype(np.float32); ri = ((rho - RH[0]) / drh).astype(np.float32)
+    dd = cv2.remap(d, ci, ri, cv2.INTER_LINEAR, borderValue=0)
+    rs = rho - dd                                                       # radio de origen
+    ux = rs / np.maximum(rho, 1e-6)
+    sx_ = ex + dx * ux; sy_ = ey + dy * ux
+    sub = L[by0:by1, bx0:bx1]
+    out = cv2.remap(L, (sx_ * px).astype(np.float32), (sy_ * px).astype(np.float32), cv2.INTER_CUBIC)
+    m = np.abs(dd) > 0
+    L[by0:by1, bx0:bx1] = np.where(m, out, sub)
+    return float(np.abs(d).max())
+
+
 def lift_shadows(L, Lbg, gamma=0.86):
     t = np.clip((L - Lbg) / (1 - Lbg), 0, 1)
     return np.where(L > Lbg, Lbg + (1 - Lbg) * t ** gamma, L)
@@ -335,8 +474,26 @@ def process(photo_cmyk_u8, px, keep_original):
     L = cmyk_to_lum(photo_cmyk_u8)
     Lbg = float(np.median(L[int(300 * px):int(320 * px), int(400 * px):int(800 * px)]))
     rep = {}
+    # bordes de la foto: los primeros/últimos ~6 mm eran relleno repetido (rayas) con un salto; se
+    # sustituyen por un reflejo de la imagen contigua (sangrado limpio, sin línea en el corte)
+    def edge_fill(L, e, f, side):
+        col = L[:, e] if side == 'l' else L[:, -e - 1]
+        from scipy.ndimage import median_filter
+        band = L[:, e:e + int(3 * px)] if side == 'l' else L[:, -e - int(3 * px):-e]
+        S = median_filter(band.max(axis=1), size=int(25 * px))                         # tono liso (sin ranuras)
+        S = cv2.GaussianBlur(S.reshape(-1, 1).astype(np.float32), (1, 0), 0.1, sigmaY=3 * px).ravel()
+        for i in range(e + f):
+            x = i if side == 'l' else L.shape[1] - 1 - i
+            w = np.clip((i - (e - f)) / f, 0, 1) if i >= e - f else 0.0             # fundido de 2 mm
+            w = w if i < e else 1.0
+            src = L[:, x] if i >= e else L[:, e if side == 'l' else -e - 1]
+            L[:, x] = S * (1 - w) + src * w
+    edge_fill(L, int(9 * px), int(2 * px), 'l')
+    edge_fill(L, int(8 * px), int(2 * px), 'r')
     L, rep['puntos_limpiados_px'] = remove_specks(L, px)
     rep['agujeros_disco'] = disc_rework(L, px, (232, 1385, 600, 1815))
+    rep['agujeros_pestanas'] = tab_holes(L, px)
+    rep['llanta_desplaz_max'] = round(wheel_rings(L, px), 4)
     caliper_touchup(L, px)
     cal_a = np.zeros(L.shape, np.float32)          # la pinza original se conserva
     L = lift_shadows(L, Lbg)

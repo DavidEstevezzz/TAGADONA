@@ -297,8 +297,8 @@ shadow_ops = f"q\n{(sx1 - sx0) * K:.3f} 0 0 {(sy1 - sy0) * K:.3f} {sx0 * K:.3f} 
 
 art = ("q\n" + f"{' '.join(map(str, BLACK))} k\n0 0 {PW} {PH} re\nf\n"
        + fill(R_paths(), CREAM)
-       + fill([[('M', [(322, 824)]), ('L', [(471, 770)]), ('L', tuple([tuple(np.array([471, 770]) + LEG * 260)])),
-                ('L', [tuple(np.array([322, 824]) + LEG * 260)]), ("Z", [])]], CREAM)   # base crema bajo el faro
+       + fill([[('M', [tuple(lt)]), ('L', [tuple(rt)]), ('L', [tuple(rt + LEG * 8)]),
+                ('L', [tuple(lt + LEG * 8)]), ("Z", [])]], CREAM)   # base crema (solo en la línea de contacto, dentro de la zona)
        + f"q\n{PW} 0 0 {PH} 0 0 cm\n/ImMoto Do\nQ\n"
        + shadow_ops
        + fill(split(t1), CREAM) + fill(split(t2), ORANGE) + fill(split(t3), CREAM) + fill(split(t4), CREAM)
