@@ -105,23 +105,37 @@ def bandera(espejo=False):
     return CREMA_K + "\n" + "".join(poly_ops(q) + "f\n" for q in out)
 
 # --- estela
-def estela(p0, c1, c2, p3, w=4.6, n=120):
-    Pt = [np.array(v, float) for v in (p0, c1, c2, p3)]
-    up, dn = [], []
-    for i in range(n + 1):
-        t = i / n
-        q = (1 - t) ** 3 * Pt[0] + 3 * (1 - t) ** 2 * t * Pt[1] + 3 * (1 - t) * t * t * Pt[2] + t ** 3 * Pt[3]
-        d = 3 * (1 - t) ** 2 * (Pt[1] - Pt[0]) + 6 * (1 - t) * t * (Pt[2] - Pt[1]) + 3 * t * t * (Pt[3] - Pt[2])
-        nr = np.array([-d[1], d[0]]) / (np.linalg.norm(d) + 1e-9)
-        up.append(tuple(q + nr * w / 2)); dn.append(tuple(q - nr * w / 2))
-    return NAR_K + "\n" + poly_ops(up + dn[::-1]) + "f\n"
-Y_A, Y_B = 228.0, 223.0
-TIP = (176.0, 252.5)                                     # punta de la bandera del frente
-F1 = (TIP, (236, 238), (300, Y_A), (borde(Y_A, 1) + 6, Y_A))
-mir = lambda seg: tuple((2 * CX - x, y) for x, y in reversed(seg))
-F4 = mir(F1)                                             # cierre: espejo exacto de la salida
-F2 = ((borde(Y_A, -1) - 6, Y_A), (165, Y_A), (265, Y_B), (borde(Y_B, 1) + 6, Y_B))
-F3 = mir(F2)
+def bez(p0, c1, c2, p3, n=120):
+    P = [np.array(v, float) for v in (p0, c1, c2, p3)]
+    t = np.linspace(0, 1, n + 1)[:, None]
+    return (1 - t) ** 3 * P[0] + 3 * (1 - t) ** 2 * t * P[1] + 3 * (1 - t) * t * t * P[2] + t ** 3 * P[3]
+def camino(*segs):
+    """Une varias Bézier cúbicas (cada una empieza donde acaba la anterior) en una polilínea densa."""
+    return np.vstack([bez(*sg)[(1 if i else 0):] for i, sg in enumerate(segs)])
+def banda(pts, ancho):
+    """Banda naranja a lo largo de la polilínea pts; ancho(u) da el grosor en mm (u = 0…1 por longitud)."""
+    d = np.gradient(pts, axis=0); d /= np.linalg.norm(d, axis=1)[:, None]
+    nr = np.stack([-d[:, 1], d[:, 0]], 1)
+    L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))]; u = L / L[-1]
+    w = np.array([ancho(v) for v in u])[:, None] / 2
+    up, dn = pts + nr * w, pts - nr * w
+    return NAR_K + "\n" + poly_ops([tuple(p) for p in up] + [tuple(p) for p in dn[::-1]]) + "f\n"
+W_E = 4.6
+suave = lambda x: (lambda c: c * c * (3 - 2 * c))(min(1.0, max(0.0, x)))   # rampa sin aristas
+Y_A, Y_B = 240.0, 235.0                                  # alturas de la estela en las esquinas
+mirp = lambda pts: np.c_[2 * CX - pts[::-1, 0], pts[::-1, 1]]
+# frente: sale de la bandera, sube en arco a la derecha del logo y cae hasta entrar horizontal en la esquina 1|2
+P1 = camino(((169.0, 251.0), (226, 249), (252, 222), (296, 219)),
+            ((296, 219), (330, 216.7), (345, Y_A), (borde(Y_A, 1) + 6, Y_A)))
+ancho1 = lambda u: (W_E + (7.0 - W_E) * (1 - u) ** 1.5) * (.35 + .65 * suave(u / .30))   # nace afilada en la bandera, engorda y se asienta en 4,6 mm
+# filete fino que acompaña por debajo y se afila antes de la esquina
+P1f = camino(((194.0, 253.0), (240, 250.5), (262, 231), (298, 228.5)),
+             ((298, 228.5), (318, 227.3), (330, 233), (342, 240)))
+ancho1f = lambda u: 1.7 * suave(u / .30) * (1 - u) ** .8
+EST1 = banda(P1, ancho1) + banda(P1f, ancho1f)
+EST4 = banda(mirp(P1), lambda u: ancho1(1 - u)) + banda(mirp(P1f), lambda u: ancho1f(1 - u))
+EST2 = banda(camino(((borde(Y_A, -1) - 6, Y_A), (165, Y_A), (265, Y_B), (borde(Y_B, 1) + 6, Y_B))), lambda u: W_E)
+EST3 = banda(mirp(camino(((borde(Y_A, -1) - 6, Y_A), (165, Y_A), (265, Y_B), (borde(Y_B, 1) + 6, Y_B)))), lambda u: W_E)
 
 # --- textos
 def cenefa(tipo):
@@ -155,16 +169,16 @@ logo = f"q\n{sc:.5f} 0 0 {sc:.5f} {cx1 - sc * cx0:.3f} {cy1 - sc * cy0:.3f} cm\n
 franja_cusp = clip(CUSP.tolist()) + NAR_K + "\n" + poly_ops([(170, CUSP[:, 1].max() - 3.2), (260, CUSP[:, 1].max() - 3.2), (260, 110), (170, 110)]) + "f\nQ\n"
 cara_clip = CARA.tolist()
 
-CARAS = [("1-frente", "Frente", "marca", F1, bandera(False), False),
-         ("2-lateral-derecho", "Lateral derecho", "compraventa", F2, "", True),
-         ("3-trasera", "Trasera", "marca", F3, "", False),
-         ("4-lateral-izquierdo", "Lateral izquierdo", "compraventa", F4, bandera(True), False)]
+CARAS = [("1-frente", "Frente", "marca", EST1, bandera(False), False),
+         ("2-lateral-derecho", "Lateral derecho", "compraventa", EST2, "", False),
+         ("3-trasera", "Trasera", "marca", EST3, "", False),
+         ("4-lateral-izquierdo", "Lateral izquierdo", "compraventa", EST4, bandera(True), False)]
 
 out = pikepdf.new()
 for slug, nombre, cen, est, flag, conweb in CARAS:
     out.pages.append(p0); pg = out.pages[-1]
     contenido = (base_ + cierre                       # cierra el recorte de la cara que deja abierto la plantilla
-                 + franja_cusp + clip(cara_clip) + estela(*est) + flag + "Q\n" + logo
+                 + franja_cusp + clip(cara_clip) + est + flag + "Q\n" + logo
                  + (web() if conweb else "") + cenefa(cen) + guias)
     assert qbal(contenido) == 0, (slug, qbal(contenido))
     pg.Contents = out.make_stream(contenido.encode("latin1"))
