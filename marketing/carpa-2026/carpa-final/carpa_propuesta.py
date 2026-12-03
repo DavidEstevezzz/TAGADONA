@@ -86,17 +86,40 @@ def logo(cx, cy, d):
     return f'<g transform="translate({cx - 324.5 * s:.2f} {cy - 324.5 * s:.2f}) scale({s:.5f})">{LOGO}</g>'
 
 
-# alturas de la estela en cada esquina (mm desde arriba en la plantilla) y grosores
-Y12, Y23, Y34 = 214, 168, 206
+# --- bandera de cuadros (misma geometría que la de ChatGPT) y su continuación al otro lado de la esquina
+CW, CH, SLANT, PER = 11.64, 8.47, 8.11, 23.28
+def celdas(x_min, x_max, filas_ext, dx=0.0):
+    """Celdas crema del patrón infinito del frente con x (coordenadas del frente) en [x_min, x_max] por
+    fila; dx traslada a otra cara (p. ej. +307 para la cara anterior)."""
+    out = []
+    for r, (lo, hi) in enumerate(filas_ext):
+        yb = 257.06 - CH * r; yt = yb - CH
+        x0 = 66.67 + r * (SLANT + CW)
+        k0 = math.floor((lo - x0) / PER) - 1
+        for k in range(k0, k0 + 30):
+            x = x0 + k * PER
+            if x > hi: break
+            if x + CW + SLANT < lo: continue
+            out.append(f'<polygon points="{x + dx:.2f},{yb:.2f} {x + CW + dx:.2f},{yb:.2f} {x + CW + SLANT + dx:.2f},{yt:.2f} {x + SLANT + dx:.2f},{yt:.2f}" fill="{CREMA}"/>')
+    return "".join(out)
+
+ANCHO = XR - XL                                    # 307 mm: desplazamiento entre caras contiguas
+FLAG_FRENTE = celdas(0, 180, [(0, 160), (0, 157), (0, 130)])
+# en el lateral izquierdo, la misma bandera continúa antes de la esquina (escalonada al revés)
+FLAG_CIERRE = celdas(XL - 120, XL + 2, [(XL - 118, XL + 2), (XL - 104, XL + 2), (XL - 80, XL + 2)], dx=ANCHO)
+
+# alturas de la estela en cada esquina (mm desde arriba) · curvas tendidas, horizontales en las esquinas
+Y12, Y23, Y34 = 223, 216, 226
+W_E = 4.6
 CARAS = [
-    dict(nombre="1 · Frente", cenefa="marca", web=False, flag=True,
-         estela=[((176, 252.5), (250, 228), (318, 214), (borde(Y12, 1) + 3, Y12), 5.0, 4.6)]),
-    dict(nombre="2 · Lateral derecho", cenefa="compraventa", web=True, flag=False,
-         estela=[((borde(Y12, -1) - 3, Y12), (160, 246), (300, 236), (borde(Y23, 1) + 3, Y23), 4.6, 4.0)]),
-    dict(nombre="3 · Trasera", cenefa="marca", web=False, flag=False,
-         estela=[((borde(Y23, -1) - 3, Y23), (150, 250), (290, 246), (borde(Y34, 1) + 3, Y34), 4.0, 3.2)]),
-    dict(nombre="4 · Lateral izquierdo", cenefa="compraventa", web=True, flag=False,
-         estela=[((borde(Y34, -1) - 3, Y34), (150, 246), (250, 236), (312, 222), 3.2, 0.0)]),
+    dict(nombre="1 · Frente", cenefa="marca", web=False, flag=FLAG_FRENTE,
+         estela=[((176, 252.5), (236, 238), (300, Y12), (borde(Y12, 1) + 3, Y12), W_E, W_E)]),
+    dict(nombre="2 · Lateral derecho", cenefa="compraventa", web=True, flag="",
+         estela=[((borde(Y12, -1) - 3, Y12), (150, Y12 + 13), (280, Y23 + 15), (borde(Y23, 1) + 3, Y23), W_E, W_E)]),
+    dict(nombre="3 · Trasera", cenefa="marca", web=False, flag="",
+         estela=[((borde(Y23, -1) - 3, Y23), (150, Y23 + 16), (280, Y34 + 12), (borde(Y34, 1) + 3, Y34), W_E, W_E)]),
+    dict(nombre="4 · Lateral izquierdo", cenefa="compraventa", web=True, web_y=224, flag=FLAG_CIERRE,
+         estela=[((borde(Y34, -1) - 3, Y34), (120, Y34 + 6), (190, 252.5), (252, 252.5), W_E, W_E)]),
 ]
 
 
@@ -114,23 +137,24 @@ def cenefa_txt(tipo):
     return f'<path d="{T.svg_d(p)}" fill="{NEGRO}"/>'
 
 
-def web_txt():
-    ops, _ = T.text_paths(T.APOYO, "TAGADONARACING.ES")
-    p, _ = T.place(ops, size=6.5, right=borde(248, 1) - 14, baseline=249)
+def web_txt(base=249):
+    ops, _ = T.text_paths(T.APOYO, "tagadonaracing.es")
+    xs_ = T.bbox(ops); k_ = 9.0 / (xs_[3] - 0)   # 9 mm de alto de ascendente (≈ 9 cm reales)
+    p, _ = T.place(ops, size=9.0, right=borde(base - 1, 1) - 14, baseline=base)
     return f'<path d="{T.svg_d(p)}" fill="{CREMA}"/>'
 
 
 def cara(c):
     s = f'<path d="{CARA_D}" fill="{NEGRO}"/><path d="{CUSP_D}" fill="{NEGRO}"/>'
-    s += f'<rect x="{185.1 + 9.5}" y="96.9" width="{243.6 - 185.1 - 19}" height="2.7" fill="{NAR}"/>'    # línea fina en la base de la cúspide
+    s += (f'<clipPath id="cu{c["nombre"][0]}"><path d="{CUSP_D}"/></clipPath>'
+          f'<rect x="180" y="{99.6 - 3.2}" width="70" height="3.2" fill="{NAR}" clip-path="url(#cu{c["nombre"][0]})"/>')   # franja de la cúspide
     s += f'<clipPath id="cc{c["nombre"][0]}"><path d="{CARA_D}"/></clipPath><g clip-path="url(#cc{c["nombre"][0]})">'
-    if c["flag"]:
-        s += "".join(f'<path d="{path_d(o["segs"])}" fill="{CREMA}"/>' for o in FLAG)
+    s += c["flag"]
     for e in c["estela"]:
         s += f'<path d="{estela(*e)}" fill="{NAR}"/>'
     s += "</g>"
     s += logo(CX, 176, 80)
-    if c["web"]: s += web_txt()
+    if c["web"]: s += web_txt(c.get("web_y", 249))
     s += f'<path d="{path_d(CEN["segs"])}" fill="{NAR}"/>' + cenefa_txt(c["cenefa"])
     return s
 
