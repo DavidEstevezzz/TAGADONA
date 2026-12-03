@@ -134,12 +134,23 @@ P1f = camino(((194.0, 253.0), (240, 250.5), (262, 231), (298, 228.5)),
 ancho1f = lambda u: 1.7 * suave(u / .30) * (1 - u) ** .8
 EST1 = banda(P1, ancho1) + banda(P1f, ancho1f)
 EST4 = banda(mirp(P1), lambda u: ancho1(1 - u)) + banda(mirp(P1f), lambda u: ancho1f(1 - u))
-# lateral dcho.: onda suave (baja, sube a la derecha del logo y entra horizontal en la esquina 2|3); trasera = espejo
-P2 = camino(((borde(Y_A, -1) - 6, Y_A), (108, Y_A), (128, 247), (168, 247)),
-            ((168, 247), (210, 247), (246, 229), (288, 229)),
-            ((288, 229), (318, 229), (336, Y_B), (borde(Y_B, 1) + 6, Y_B)))
-EST2 = banda(P2, lambda u: W_E)
-EST3 = banda(mirp(P2), lambda u: W_E)
+# lateral dcho. y trasera: variante elegida con la variable de entorno CARPA_23 (A, B o C)
+import os
+V23 = os.environ.get("CARPA_23", "A")
+xl2, Y_C = borde(Y_A, -1) - 6, 248.0
+if V23 in ("A", "B"):
+    # A · una sola caída tendida: baja desde la esquina 1|2 hasta la 2|3 (trasera = espejo: vuelve a subir)
+    P2 = camino(((xl2, Y_A), (170, Y_A), (250, Y_C), (borde(Y_C, 1) + 6, Y_C)))
+    EST2 = banda(P2, lambda u: W_E); EST3 = banda(mirp(P2), lambda u: W_E)
+    if V23 == "B":   # B · igual, con el filete fino de las caras con bandera, que nace y muere dentro de la cara
+        P2f = camino(((150, 246.2), (200, 247), (240, 253.5), (300, 254.2)))
+        f = lambda u: 1.6 * suave(u / .3) * suave((1 - u) / .3)
+        EST2 += banda(P2f, f); EST3 += banda(mirp(P2f), f)
+else:
+    # C · la estela entra por la esquina, cae y se afila hasta desaparecer (la esquina 2|3 queda limpia)
+    P2 = camino(((xl2, Y_A), (175, Y_A), (245, 251), (300, 252.5)))
+    f = lambda u: W_E * (1 - suave((u - .45) / .55))
+    EST2 = banda(P2, f); EST3 = banda(mirp(P2), lambda u: f(1 - u))
 
 # --- textos
 def cenefa(tipo):
