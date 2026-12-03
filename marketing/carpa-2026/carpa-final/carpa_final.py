@@ -115,29 +115,43 @@ def bez(p0, c1, c2, p3, n=120):
 def camino(*segs):
     """Une varias Bézier cúbicas (cada una empieza donde acaba la anterior) en una polilínea densa."""
     return np.vstack([bez(*sg)[(1 if i else 0):] for i, sg in enumerate(segs)])
-def banda(pts, ancho):
-    """Banda naranja a lo largo de la polilínea pts; ancho(u) da el grosor en mm (u = 0…1 por longitud)."""
+def banda(pts, ancho, ini=None, fin=None, tramo=.14):
+    """Banda naranja a lo largo de la polilínea pts; ancho(u) da el grosor en mm (u = 0…1 por longitud).
+    ini / fin = (punto_a, punto_b): los dos bordes de la banda arrancan (o terminan) exactamente en esos
+    puntos, fundiéndose suavemente con el trazado en el primer (o último) `tramo` de la longitud."""
     d = np.gradient(pts, axis=0); d /= np.linalg.norm(d, axis=1)[:, None]
     nr = np.stack([-d[:, 1], d[:, 0]], 1)
     L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))]; u = L / L[-1]
     w = np.array([ancho(v) for v in u])[:, None] / 2
     up, dn = pts + nr * w, pts - nr * w
+    for ext, idx, peso in ((ini, 0, lambda v: 1 - suave(v / tramo)), (fin, -1, lambda v: 1 - suave((1 - v) / tramo))):
+        if ext is None: continue
+        a, b = (np.array(p, float) for p in ext)
+        if np.linalg.norm(up[idx] - a) + np.linalg.norm(dn[idx] - b) > np.linalg.norm(up[idx] - b) + np.linalg.norm(dn[idx] - a):
+            a, b = b, a
+        k = np.array([peso(v) for v in u])[:, None]
+        up, dn = up + (a - up[idx]) * k, dn + (b - dn[idx]) * k
     return NAR_K + "\n" + poly_ops([tuple(p) for p in up] + [tuple(p) for p in dn[::-1]]) + "f\n"
 W_E = 4.6
 suave = lambda x: (lambda c: c * c * (3 - 2 * c))(min(1.0, max(0.0, x)))   # rampa sin aristas
 Y_A, Y_B = 236.0, 235.0                                  # alturas de la estela en las esquinas
 mirp = lambda pts: np.c_[2 * CX - pts[::-1, 0], pts[::-1, 1]]
 # frente: sale de la bandera, sube en arco a la derecha del logo y cae hasta entrar horizontal en la esquina 1|2
-P1 = camino(((169.0, 251.0), (224, 249), (244, 221), (284, 219.5)),
+# última celda crema de la fila de abajo de la bandera: la estela nace pegada a su borde inclinado derecho
+_xc = 66.67 + 4 * PER                                    # celda k = 4 de la fila 0
+CEL_B, CEL_T = (_xc + CW, 257.06), (_xc + CW + SLANT, 257.06 - CH)   # vértices inferior y superior (el «piquito»)
+P1 = camino((((CEL_B[0] + CEL_T[0]) / 2, (CEL_B[1] + CEL_T[1]) / 2), (222, 251), (244, 221), (284, 219.5)),
             ((284, 219.5), (310, 218.5), (316, Y_A), (338, Y_A)),
             ((338, Y_A), (343, Y_A), (borde(Y_A, 1), Y_A), (borde(Y_A, 1) + 6, Y_A)))   # llega a la esquina ya horizontal
-ancho1 = lambda u: (W_E + 2.4 * (1 - suave(u / .80))) * (.35 + .65 * suave(u / .30))   # nace afilada, engorda y se asienta en 4,6 mm
+ancho1 = lambda u: W_E + 2.4 * (1 - suave(u / .80))     # algo más gruesa al salir de la bandera; 4,6 mm en la esquina
 # filete fino que acompaña por debajo y se afila antes de la esquina
-P1f = camino(((194.0, 253.0), (240, 250.5), (256, 229.5), (288, 228)),
+P1f = camino(((200.0, 254.0), (240, 251.5), (256, 229.5), (288, 228)),
              ((288, 228), (303, 227.3), (311, 234), (322, 240.5)))
 ancho1f = lambda u: 1.7 * suave(u / .30) * (1 - u) ** .8
-EST1 = banda(P1, ancho1) + banda(P1f, ancho1f)
-EST4 = banda(mirp(P1), lambda u: ancho1(1 - u)) + banda(mirp(P1f), lambda u: ancho1f(1 - u))
+mirpt = lambda p: (2 * CX - p[0], p[1])
+EST1 = banda(P1, ancho1, ini=(CEL_T, CEL_B)) + banda(P1f, ancho1f)
+EST4 = (banda(mirp(P1), lambda u: ancho1(1 - u), fin=(mirpt(CEL_T), mirpt(CEL_B)))
+        + banda(mirp(P1f), lambda u: ancho1f(1 - u)))
 # lateral dcho. y trasera: variante elegida con la variable de entorno CARPA_23 (A, B o C)
 import os
 V23 = os.environ.get("CARPA_23", "C")
