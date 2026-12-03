@@ -124,3 +124,19 @@ def text_paths_g(estilo, text, shear=SH, sustituir="G", fuente=G_ARCHIVO):
         x += pos.x_advance + ls * upm
     ops = [(op, [(px + shear * py, py) for px, py in pts]) for op, pts in ops]
     return ops, upm
+
+
+# ------------------------------------------------------------------ marca «TAGADONA RACING» (rótulo)
+# Versión rótulo del nombre: las dos palabras con el MISMO grosor de trazo (0,285 de la versal), la
+# MISMA altura y el MISMO espacio óptico entre letras (hueco medio 0,31 de la versal en ambas).
+#   TAGADONA → Montserrat ExtraBold Italic + G de Archivo (wght 812 / wdth 112)
+#   RACING   → Archivo Expanded Italic (wght 772 / wdth 125), tracking −0,03
+MARCA_TAGADONA = dict(font=FUENTES / "Montserrat-800Italic.ttf", ls=-0.01)
+MARCA_G = FUENTES / "Archivo-G-812-112-Italic.ttf"
+MARCA_RACING = dict(font=FUENTES / "Archivo-Expanded-772-Italic.ttf", ls=-0.03)
+
+
+def marca_paths():
+    """Devuelve (ops_tagadona, ops_racing) en unidades de fuente, con la inclinación común."""
+    return (text_paths_g(MARCA_TAGADONA, "TAGADONA", fuente=MARCA_G)[0],
+            text_paths(MARCA_RACING, "RACING")[0])

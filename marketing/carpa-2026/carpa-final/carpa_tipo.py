@@ -39,22 +39,20 @@ print("original TAGADONA mm", [round(v, 1) for v in b1], " RACING mm", [round(v,
 # --- 2 · textos nuevos (mm, y hacia abajo)
 base = max(b1[3], b2[3])                         # línea base común
 cx = (b1[0] + b2[2]) / 2                         # centro del conjunto original
-ancho_max = (b2[2] - b1[0]) * 1.02
-capT, capR, gap = b1[3] - b1[1], (b1[3] - b1[1]) * 0.86, b2[0] - b1[2]
-tg, _ = T.text_paths_g(T.TITULAR, "TAGADONA")
-rc, _ = T.text_paths(T.DESTACADO, "RACING")
-for _ in range(2):
-    pt, _s = T.place(tg, size=capT, left=0, baseline=base)
-    pr, _s = T.place(rc, size=capR, left=0, baseline=base)
+ancho = (b2[2] - b1[0]) * 1.02                   # mismo ancho total que el original
+tg, rc = T.marca_paths()
+gap_rel = 0.55                                   # espacio entre palabras: 0,55 de la versal
+cap = 20.0
+for _ in range(3):
+    pt, _s = T.place(tg, size=cap, left=0, baseline=base)
+    pr, _s = T.place(rc, size=cap, left=0, baseline=base)
     wt = T.bbox(pt)[2] - T.bbox(pt)[0]; wr = T.bbox(pr)[2] - T.bbox(pr)[0]
-    total = wt + gap + wr
-    if total <= ancho_max: break
-    f = ancho_max / total; capT *= f; capR *= f; gap *= f
-x0 = cx - total / 2
-pt, _ = T.place(tg, size=capT, left=x0, baseline=base)
-pr, _ = T.place(rc, size=capR, left=x0 + wt + gap, baseline=base)
+    total = wt + gap_rel * cap + wr
+    cap *= ancho / total
+pt, _ = T.place(tg, size=cap, left=cx - total / 2, baseline=base)
+pr, _ = T.place(rc, size=cap, left=cx - total / 2 + wt + gap_rel * cap, baseline=base)
 print("nuevo   TAGADONA mm", [round(v, 1) for v in T.bbox(pt)], " RACING mm", [round(v, 1) for v in T.bbox(pr)],
-      f" versal {capT:.1f}/{capR:.1f} mm (×10 en la carpa)")
+      f" versal {cap:.1f} mm (×10 en la carpa)")
 
 
 def pdf_path(ops):
@@ -68,6 +66,17 @@ def pdf_path(ops):
 nuevo = f"{COLOR}\nn\n{pdf_path(pt)}\nf\n{COLOR}\nn\n{pdf_path(pr)}\nf\n"
 t0 = t0[:bloques[0]] + nuevo + t0[fin:]
 t0 = t0.replace("BT\n/F1 12 Tf\n14.4 TL\nET\n", "", 1)
+NARANJA = " ".join(f"{v:g}" for v in T.NARANJA_CMYK)
+VIEJOS = ["0.20392157 0.59215686 0.95686275 0.098039216", "0.117647 0.596078 0.92549 0.019608"]
+cambios = 0
+for i, st in enumerate(streams):
+    tx = t0 if i == 0 else st.read_bytes().decode("latin1")
+    for v in VIEJOS:
+        cambios += tx.count(v + " k") + tx.count(v + " K")
+        tx = tx.replace(v + " k", NARANJA + " k").replace(v + " K", NARANJA + " K")
+    if i == 0: t0 = tx
+    else: st.write(tx.encode("latin1"))
+print("naranjas unificados:", cambios)
 streams[0].write(t0.encode("latin1"))
 if "/Font" in page.Resources:
     del page.Resources["/Font"]
