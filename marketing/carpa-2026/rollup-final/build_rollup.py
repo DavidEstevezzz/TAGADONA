@@ -273,7 +273,10 @@ F800 = f"{FONTS}/Montserrat-800Italic.ttf"; F700 = f"{FONTS}/Montserrat-700Itali
 FWIDE = f"{FONTS}/Archivo-ExpandedSemiBoldItalic.ttf"
 SH = 0.08                                               # inclinación extra (~4,6°), como el modelo
 L, RX = CUT + 45, CUT + 850 - 45                        # márgenes iguales: 45 mm a cada lado del corte
-t1, cap1 = place(*text_paths(F700, "TAGADONA", ls=-.02, shear=SH), width=RX - L, left=L, top=CUT + 88)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import tipografia as TIPO
+# «TAGADONA» con la G de Archivo (la misma familia que «RACING»), resto en Montserrat Bold Italic
+t1, cap1 = place(*TIPO.text_paths_g(TIPO.TITULAR, "TAGADONA"), width=RX - L, left=L, top=CUT + 88)
 t2, _ = place(*text_paths(FWIDE, "RACING", ls=.03, shear=SH), width=(RX - L) * 0.61, left=L - 6, top=CUT + 88 + cap1 + 26)
 t3, _ = place(*text_paths(F700, "COMPRAVENTA", ls=.01, shear=SH), size=36, right=RX, baseline=CUT + 1828)
 t4, _ = place(*text_paths(F800, "DE MOTOS", ls=-.01, shear=SH), size=54, right=RX, top=CUT + 1845)

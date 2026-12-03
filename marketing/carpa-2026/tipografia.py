@@ -78,3 +78,49 @@ def svg_d(ops):
     for op, pts in ops:
         out.append(op + " ".join(f"{x:.2f} {y:.2f}" for x, y in pts))
     return "".join(out)
+
+
+# G de Archivo para los titulares en Montserrat: la G de Montserrat (con espolón) no casa con la de
+# «RACING» (Archivo). Archivo wght 700 / wdth 112 tiene el mismo grosor de trazo que Montserrat Bold.
+G_ARCHIVO = FUENTES / "Archivo-G-700-112-Italic.ttf"
+
+
+def _glyph(fontfile, ch):
+    tt = TTFont(str(fontfile)); gs = tt.getGlyphSet(); cmap = tt.getBestCmap(); name = cmap[ord(ch)]
+    pen = _Rec(gs); gs[name].draw(pen)
+    capH = tt['OS/2'].sCapHeight or tt['head'].unitsPerEm * 0.7
+    return pen.ops, gs[name].width, capH, tt['hmtx'][name][1]
+
+
+def text_paths_g(estilo, text, shear=SH, sustituir="G", fuente=G_ARCHIVO):
+    """Como text_paths, pero las letras de `sustituir` se dibujan con la fuente `fuente`, escaladas a la
+    misma altura de versal y conservando el espaciado (el ancho extra o de menos desplaza el resto)."""
+    fontfile, ls = str(estilo['font']), estilo['ls']
+    blob = hb.Blob.from_file_path(fontfile); face = hb.Face(blob); font = hb.Font(face)
+    buf = hb.Buffer(); buf.add_str(text); buf.guess_segment_properties(); hb.shape(font, buf, {"kern": True})
+    tt = TTFont(fontfile); gs = tt.getGlyphSet(); order = tt.getGlyphOrder(); upm = tt['head'].unitsPerEm
+    capM = tt['OS/2'].sCapHeight
+    x, ops = 0, []
+    for info, pos in zip(buf.glyph_infos, buf.glyph_positions):
+        ch = text[info.cluster]
+        if ch in sustituir:
+            from fontTools.pens.boundsPen import BoundsPen
+            g_ops, adv, capA, lsb = _glyph(fuente, ch)
+            k = capM / capA
+            m_name = order[info.codepoint]
+            bpM = BoundsPen(gs); gs[m_name].draw(bpM); bM = bpM.bounds
+            xs = [p[0] for _, pts in g_ops for p in pts]
+            gx0, gx1 = min(xs), max(xs)
+            # espacio: los lados de Montserrat (sin el kerning propio de su G) + un 10 % de aire extra (su pie derecho invade la A en cursiva)
+            m_adv_nokern = gs[m_name].width
+            rsb = m_adv_nokern - bM[2]
+            for op, pts in g_ops:
+                ops.append((op, [(x + bM[0] + (px - gx0) * k, py * k) for px, py in pts]))
+            x += bM[0] + (gx1 - gx0) * k + rsb + 0.10 * upm + ls * upm
+            continue
+        pen = _Rec(gs); gs[order[info.codepoint]].draw(pen)
+        for op, pts in pen.ops:
+            ops.append((op, [(px + x + pos.x_offset, py + pos.y_offset) for px, py in pts]))
+        x += pos.x_advance + ls * upm
+    ops = [(op, [(px + shear * py, py) for px, py in pts]) for op, pts in ops]
+    return ops, upm
