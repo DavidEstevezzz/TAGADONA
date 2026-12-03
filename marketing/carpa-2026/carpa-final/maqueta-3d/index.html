@@ -1,0 +1,85 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:#fff}</style></head><body>
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+const P = new URLSearchParams(location.search);
+const W = +P.get('w') || 1600, H = +P.get('h') || 1100;
+const renderer = new THREE.WebGLRenderer({antialias: true, preserveDrawingBuffer: true});
+renderer.setSize(W, H); renderer.setPixelRatio(1);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NoToneMapping;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xeef0f2);
+scene.fog = new THREE.Fog(0xeef0f2, 14, 30);
+
+// medidas reales (m): plantilla 1:10 → 1 mm = 1 cm
+const B = 3.07, T = 0.54, SL = 1.523;          // base, ancho arriba, altura inclinada de la cara
+const CB = 0.585, CS = 0.40;                    // cúspide: base y altura inclinada
+const CEN = 0.48, EAVE = 2.15;                  // cenefa y altura del alero
+const inset = (B - T) / 2, h = Math.sqrt(SL * SL - inset * inset), tilt = Math.asin(inset / SL);
+const cin = CB / 2, ch = Math.sqrt(CS * CS - cin * cin), ctilt = Math.asin(cin / CS);
+const GAP = 0.10;
+
+const loader = new THREE.TextureLoader();
+const tex = (f) => { const t = loader.load(f); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; return t; };
+const mat = (f) => new THREE.MeshStandardMaterial({map: tex(f), transparent: false, alphaTest: 0.5, side: THREE.FrontSide, shadowSide: THREE.DoubleSide, roughness: .85, metalness: 0});
+const backMat = new THREE.MeshStandardMaterial({color: 0x1a1816, side: THREE.BackSide, roughness: .9, alphaTest: .5});
+
+// 0 frente (+z), 1 lateral derecho (+x), 2 trasera (−z), 3 lateral izquierdo (−x)
+const rots = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+const tent = new THREE.Group(); scene.add(tent);
+for (let i = 0; i < 4; i++) {
+  const g = new THREE.Group(); g.rotation.y = rots[i]; tent.add(g);
+  // techo: plano inclinado con la cara recortada por transparencia
+  const roofTex = 'cara' + (i + 1) + '.png';
+  const pg = new THREE.PlaneGeometry(B, SL); pg.translate(0, SL / 2, 0);
+  const roof = new THREE.Mesh(pg, mat(roofTex)); roof.castShadow = true;
+  roof.customDepthMaterial = new THREE.MeshDepthMaterial({depthPacking: THREE.RGBADepthPacking, map: roof.material.map, alphaTest: .5});
+  const roofB = new THREE.Mesh(pg, backMat.clone()); roofB.material.map = null;
+  roofB.material.alphaMap = null;
+  const holder = new THREE.Group(); holder.position.set(0, EAVE, B / 2); holder.rotation.x = -tilt;
+  holder.add(roof);
+  const rb = new THREE.Mesh(pg, new THREE.MeshStandardMaterial({map: tex(roofTex), color: 0x222222, side: THREE.BackSide, alphaTest: .5, roughness: 1}));
+  holder.add(rb); g.add(holder);
+  // cúspide
+  const cg = new THREE.PlaneGeometry(CB, CS); cg.translate(0, CS / 2, 0);
+  const ch_ = new THREE.Group(); ch_.position.set(0, EAVE + h + GAP, CB / 2); ch_.rotation.x = -ctilt;
+  const cm = new THREE.Mesh(cg, mat('cusp' + (i + 1) + '.png')); cm.castShadow = true; ch_.add(cm);
+  ch_.add(new THREE.Mesh(cg, new THREE.MeshStandardMaterial({map: tex('cusp' + (i + 1) + '.png'), color: 0x222222, side: THREE.BackSide, alphaTest: .5})));
+  g.add(ch_);
+  // cenefa
+  const vg = new THREE.PlaneGeometry(B, CEN);
+  const v = new THREE.Mesh(vg, new THREE.MeshStandardMaterial({map: tex('cen' + (i + 1) + '.png'), alphaTest: .5, roughness: .85}));
+  v.position.set(0, EAVE - CEN / 2 + 0.005, B / 2 + 0.002); v.castShadow = true; g.add(v);
+  const vb = new THREE.Mesh(vg, new THREE.MeshStandardMaterial({color: 0x3a2a20, side: THREE.BackSide}));
+  vb.position.copy(v.position); g.add(vb);
+}
+// cuello negro entre el techo y la cúspide (ventilación)
+const neck = new THREE.Mesh(new THREE.BoxGeometry(T * 0.98, GAP + 0.02, T * 0.98), new THREE.MeshStandardMaterial({color: 0x161412, roughness: .9}));
+neck.position.y = EAVE + h + GAP / 2 - 0.005; tent.add(neck);
+// patas y estructura
+const alu = new THREE.MeshStandardMaterial({color: 0x2a2a2c, metalness: .5, roughness: .35});
+for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+  const leg = new THREE.Mesh(new THREE.BoxGeometry(0.045, EAVE, 0.045), alu);
+  leg.position.set(sx * (B / 2 - 0.03), EAVE / 2, sz * (B / 2 - 0.03)); leg.castShadow = true; tent.add(leg);
+  const foot = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.01, 0.14), alu); foot.position.set(leg.position.x, 0.005, leg.position.z); tent.add(foot);
+}
+// suelo
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({color: 0xd9d6d0, roughness: 1}));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+// luz
+scene.add(new THREE.HemisphereLight(0xffffff, 0xb8b2a8, 1.9));
+const sun = new THREE.DirectionalLight(0xffffff, 1.5);
+sun.position.set(+P.get('sx') || 4, 7, +P.get('sz') || 7); sun.castShadow = true;
+sun.shadow.mapSize.set(4096, 4096); Object.assign(sun.shadow.camera, {left: -6, right: 6, top: 6, bottom: -6}); sun.shadow.bias = -0.0005;
+scene.add(sun);
+const amb = new THREE.AmbientLight(0xffffff, 0.35); scene.add(amb);
+// cámara
+const ang = (P.has('a') ? +P.get('a') : 35) * Math.PI / 180, dist = +P.get('d') || 7.2, ey = +P.get('y') || 1.65;
+const cam = new THREE.PerspectiveCamera(+P.get('fov') || 38, W / H, 0.1, 100);
+cam.position.set(Math.sin(ang) * dist, ey, Math.cos(ang) * dist);
+cam.lookAt(0, +P.get('ly') || 1.95, 0);
+THREE.DefaultLoadingManager.onLoad = () => { renderer.render(scene, cam); setTimeout(() => { renderer.render(scene, cam); document.title = 'ok'; }, 300); };
+</script></body></html>

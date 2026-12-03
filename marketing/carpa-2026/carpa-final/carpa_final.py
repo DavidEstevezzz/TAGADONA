@@ -49,6 +49,9 @@ assert qbal(s1) == 0 and qbal(s0) == 0
 s1_logo = s1
 cierre = "Q\n" * (-qbal(s0[i_flag:fin_txt]))            # grupos que se cerraban dentro de lo sustituido
 assert qbal(base_) + qbal(cierre) + qbal(guias) == 0
+import os as _os
+if _os.environ.get("CARPA_SIN_GUIAS"):          # solo para texturas de la maqueta 3D
+    guias = "Q\n" * (-qbal(guias)) if qbal(guias) < 0 else "q\n" * qbal(guias)
 
 # --- geometría (mm, y hacia abajo) leída de los trazados de la cara y la cúspide
 def pdf_paths(block):
@@ -136,7 +139,7 @@ EST1 = banda(P1, ancho1) + banda(P1f, ancho1f)
 EST4 = banda(mirp(P1), lambda u: ancho1(1 - u)) + banda(mirp(P1f), lambda u: ancho1f(1 - u))
 # lateral dcho. y trasera: variante elegida con la variable de entorno CARPA_23 (A, B o C)
 import os
-V23 = os.environ.get("CARPA_23", "A")
+V23 = os.environ.get("CARPA_23", "C")
 xl2, Y_C = borde(Y_A, -1) - 6, 248.0
 if V23 in ("A", "B"):
     # A · una sola caída tendida: baja desde la esquina 1|2 hasta la 2|3 (trasera = espejo: vuelve a subir)
@@ -185,9 +188,9 @@ franja_cusp = clip(CUSP.tolist()) + NAR_K + "\n" + poly_ops([(170, CUSP[:, 1].ma
 cara_clip = CARA.tolist()
 
 CARAS = [("1-frente", "Frente", "marca", EST1, bandera(False), False),
-         ("2-lateral-derecho", "Lateral derecho", "compraventa", EST2, "", False),
+         ("2-lateral-derecho", "Lateral derecho", "marca", EST2, "", False),
          ("3-trasera", "Trasera", "marca", EST3, "", False),
-         ("4-lateral-izquierdo", "Lateral izquierdo", "compraventa", EST4, bandera(True), False)]
+         ("4-lateral-izquierdo", "Lateral izquierdo", "marca", EST4, bandera(True), False)]
 
 out = pikepdf.new()
 for slug, nombre, cen, est, flag, conweb in CARAS:
