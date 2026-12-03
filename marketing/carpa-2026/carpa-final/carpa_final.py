@@ -125,15 +125,16 @@ def banda(pts, ancho):
     return NAR_K + "\n" + poly_ops([tuple(p) for p in up] + [tuple(p) for p in dn[::-1]]) + "f\n"
 W_E = 4.6
 suave = lambda x: (lambda c: c * c * (3 - 2 * c))(min(1.0, max(0.0, x)))   # rampa sin aristas
-Y_A, Y_B = 240.0, 235.0                                  # alturas de la estela en las esquinas
+Y_A, Y_B = 236.0, 235.0                                  # alturas de la estela en las esquinas
 mirp = lambda pts: np.c_[2 * CX - pts[::-1, 0], pts[::-1, 1]]
 # frente: sale de la bandera, sube en arco a la derecha del logo y cae hasta entrar horizontal en la esquina 1|2
-P1 = camino(((169.0, 251.0), (226, 249), (252, 222), (296, 219)),
-            ((296, 219), (330, 216.7), (345, Y_A), (borde(Y_A, 1) + 6, Y_A)))
-ancho1 = lambda u: (W_E + (7.0 - W_E) * (1 - u) ** 1.5) * (.35 + .65 * suave(u / .30))   # nace afilada en la bandera, engorda y se asienta en 4,6 mm
+P1 = camino(((169.0, 251.0), (224, 249), (244, 221), (284, 219.5)),
+            ((284, 219.5), (310, 218.5), (316, Y_A), (338, Y_A)),
+            ((338, Y_A), (343, Y_A), (borde(Y_A, 1), Y_A), (borde(Y_A, 1) + 6, Y_A)))   # llega a la esquina ya horizontal
+ancho1 = lambda u: (W_E + 2.4 * (1 - suave(u / .80))) * (.35 + .65 * suave(u / .30))   # nace afilada, engorda y se asienta en 4,6 mm
 # filete fino que acompaña por debajo y se afila antes de la esquina
-P1f = camino(((194.0, 253.0), (240, 250.5), (262, 231), (298, 228.5)),
-             ((298, 228.5), (318, 227.3), (330, 233), (342, 240)))
+P1f = camino(((194.0, 253.0), (240, 250.5), (256, 229.5), (288, 228)),
+             ((288, 228), (303, 227.3), (311, 234), (322, 240.5)))
 ancho1f = lambda u: 1.7 * suave(u / .30) * (1 - u) ** .8
 EST1 = banda(P1, ancho1) + banda(P1f, ancho1f)
 EST4 = banda(mirp(P1), lambda u: ancho1(1 - u)) + banda(mirp(P1f), lambda u: ancho1f(1 - u))
