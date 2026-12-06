@@ -1,7 +1,7 @@
 ---
 import Base from '../../layouts/Base.astro';
 import MotoCardGrid from '../../components/MotoCardGrid.astro';
-import { motos, formatPrecio, formatKm, esReparacion } from '../../data/motos.js';
+import { motos, formatPrecio, formatKm, esReparacion, textoIncluye } from '../../data/motos.js';
 import { whatsapp, tel, waLink } from '../../config/business.js';
 
 export function getStaticPaths(){
@@ -79,12 +79,14 @@ const altBase = repara
 
 // SEO: título y descripción específicos de la ficha
 const estadoTexto = vendida ? "Vendida" : moto.estado === "Reservada" ? "Reservada" : "Disponible";
+// Garantía y transferencia: solo se anuncian si esta moto las incluye.
+const incluye = textoIncluye(moto);
 const seoTitle = `${altBase} | ${estadoTexto === "Disponible" ? formatPrecio(moto.precio) : estadoTexto}`;
 const seoDesc = vendida
   ? `${altBase} · ${formatKm(moto.km)}. Unidad vendida. Consulta las alternativas de Tagadona Racing o pide que te localicemos una parecida.`
   : repara
     ? `${altBase} · ${formatKm(moto.km)} · ${formatPrecio(moto.precio)}. ${estadoTexto}. Se vende tal cual y sin garantía, con los desperfectos detallados en el anuncio.`
-    : `${altBase} · ${formatKm(moto.km)} · ${formatPrecio(moto.precio)}. ${estadoTexto}. Revisada, con garantía y transferencia incluidas.`;
+    : `${altBase} · ${formatKm(moto.km)} · ${formatPrecio(moto.precio)}. ${estadoTexto}. Revisada${incluye ? `, con ${incluye.toLowerCase()}` : ""}.`;
 
 // SEO: datos estructurados de la moto (Product + Offer)
 const SITE = Astro.site ?? new URL("https://tagadonaracing.es");
@@ -222,7 +224,7 @@ const breadcrumbSchema = {
       <a class="btn btn-primary" href={`${WHATSAPP}?text=${msg}`} target="_blank" rel="noopener" data-track="whatsapp_moto" data-source="ficha" data-moto={moto.slug}>Me interesa esta moto <span class="arr">→</span></a>
       <a class="btn btn-ghost" href={TELEFONO} data-track="telefono" data-source="ficha" data-moto={moto.slug}>Llamar</a>
     </div>
-    <p class="panel-trust cond"><span class="dot"></span> Inspeccionada punto por punto · Garantía incluida</p>
+    <p class="panel-trust cond"><span class="dot"></span> Inspeccionada punto por punto{incluye && ` · ${incluye}`}</p>
     <p class="panel-alt cond">¿Entregas tu moto como parte del pago? <a href="/vender-moto-granada/">Te la tasamos</a>.</p>
   </>
 )}
