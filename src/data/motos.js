@@ -44,6 +44,102 @@
 
 export const motos = [
   {
+    slug: "honda-forza-125-2025",
+    marca: "Honda",
+    modelo: "Forza 125",
+    categoria: "Scooter · Maxiscooter",
+    anio: 2025,
+    km: 8450,
+    precio: 4250,
+    estado: "Reservada",             // "Disponible" | "Reservada" | "Vendida"
+    destacada: true,                 // true = sale primero en el catálogo
+    fotos: [
+      "honda-forza-125-2025-1.jpg",
+      "honda-forza-125-2025-2.jpg",
+      "honda-forza-125-2025-3.jpg",
+      "honda-forza-125-2025-4.jpg",
+      "honda-forza-125-2025-5.jpg",
+      "honda-forza-125-2025-6.jpg",
+      "honda-forza-125-2025-7.jpg",
+      "honda-forza-125-2025-8.jpg",
+      "honda-forza-125-2025-9.jpg",
+    ],
+    // Datos rápidos (los 4 de arriba)
+    cilindrada: "125 cc",
+    potencia: "15 CV",
+    combustible: "Gasolina",
+    carnet: "A1 / B + 3 años",
+    // Ficha técnica completa
+    especificaciones: {
+      "Motor": "Monocilíndrico eSP+ · 4 tiempos · 125 cc · Refrigeración líquida",
+      "Potencia": "15 CV",
+      "Cambio": "Automático CVT",
+      "Frenos": "Disco delante y detrás, con ABS",
+      "Ruedas": "15\" delante · 14\" detrás",
+      "Cúpula": "Pantalla frontal regulable",
+      "Iluminación": "LED",
+      "Mantenimiento": "Revisiones en concesionario oficial Honda",
+      "Plazas": "2",
+      "Color": "Azul",
+      "Garantía": "Oficial (en vigor)",
+      "Ubicación": "Granada",
+    },
+    descripcion: [
+      "Honda Forza 125 del año 2025 con 8.450 km, en azul. Un scooter prácticamente nuevo, de diseño estilizado y moderno, pensado para moverse a diario por la ciudad con la comodidad de un maxiscooter.",
+      "Monta el monocilíndrico eSP+ de 125 cc de Honda, refrigerado por líquido, con cambio automático y frenos de disco con ABS. Pantalla frontal regulable para adaptar la protección al viento e iluminación LED integrada. Se conduce con carnet A1 o con el B y tres años de antigüedad.",
+      "Tiene todas las revisiones hechas en concesionario oficial Honda y todavía conserva la garantía oficial.",
+      "Se vende por 4.250 €, con la transferencia incluida en el precio. Ahora mismo está reservada. En Granada.",
+    ],
+  },
+
+  {
+    slug: "yamaha-xmax-125-2015",
+    marca: "Yamaha",
+    modelo: "XMAX 125",
+    categoria: "Scooter · Urbana",
+    anio: 2015,
+    km: 32800,
+    precio: 1950,
+    estado: "Disponible",            // "Disponible" | "Reservada" | "Vendida"
+    destacada: true,                 // true = sale primero en el catálogo
+    fotos: [
+      "yamaha-xmax-125-2015-1.jpg",
+      "yamaha-xmax-125-2015-2.jpg",
+      "yamaha-xmax-125-2015-3.jpg",
+      "yamaha-xmax-125-2015-4.jpg",
+      "yamaha-xmax-125-2015-5.jpg",
+      "yamaha-xmax-125-2015-6.jpg",
+      "yamaha-xmax-125-2015-7.jpg",
+      "yamaha-xmax-125-2015-8.jpg",
+    ],
+    // Datos rápidos (los 4 de arriba)
+    cilindrada: "125 cc",
+    potencia: "14 CV",
+    combustible: "Gasolina",
+    carnet: "A1 / B + 3 años",
+    // Ficha técnica completa
+    especificaciones: {
+      "Motor": "Monocilíndrico · 4 tiempos · 125 cc · Refrigeración líquida",
+      "Potencia": "14 CV",
+      "Cambio": "Automático CVT",
+      "Frenos": "Disco delante y detrás",
+      "Ruedas": "15\" delante · 14\" detrás",
+      "Llaves": "2 (incluida la llave roja maestra)",
+      "ITV": "En vigor",
+      "Plazas": "2",
+      "Color": "Negro",
+      "Venta": "En gestión de venta · cambio de nombre no incluido · precio no negociable",
+      "Ubicación": "Granada",
+    },
+    descripcion: [
+      "Yamaha XMAX 125 del año 2015 con 32.800 km, en negro. Uno de los scooters 125 más vendidos y con mejor fama de fiable, en la generación con la estética más afilada de la saga.",
+      "Monocilíndrico de 125 cc refrigerado por líquido, cambio automático y frenos de disco delante y detrás. Rueda de 15 pulgadas delante y 14 detrás, asiento amplio para dos y buen hueco bajo el asiento. Se conduce con carnet A1 o con el B y tres años de antigüedad.",
+      "ITV en vigor. Se entrega con sus dos llaves, incluida la llave roja maestra, que es la que permite programar llaves nuevas si algún día hace falta.",
+      "La moto está en gestión de venta y sale por 1.950 €, precio no negociable. El cambio de nombre no está incluido en el precio. Disponible en Granada.",
+    ],
+  },
+
+  {
     slug: "yamaha-tenere-700-2022",
     marca: "Yamaha",
     modelo: "Ténéré 700",
