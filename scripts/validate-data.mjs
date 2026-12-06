@@ -90,6 +90,7 @@ motos.forEach((m, i) => {
   // Campos opcionales estructurados: se validan solo si están presentes.
   if (m.garantiaMeses != null && (typeof m.garantiaMeses !== 'number' || m.garantiaMeses < 0)) err(ctx, 'garantiaMeses debe ser un número >= 0');
   if (m.orden != null && typeof m.orden !== 'number') err(ctx, 'orden debe ser numérico');
+  if (m.transferenciaIncluida != null && typeof m.transferenciaIncluida !== 'boolean') err(ctx, 'transferenciaIncluida debe ser true o false');
   for (const campoFecha of ['fechaPublicacion', 'fechaActualizacion', 'fechaVenta']) {
     if (m[campoFecha] != null && Number.isNaN(Date.parse(m[campoFecha]))) err(ctx, `${campoFecha} no es una fecha válida (usa AAAA-MM-DD): ${JSON.stringify(m[campoFecha])}`);
   }

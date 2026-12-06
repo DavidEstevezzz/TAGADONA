@@ -17,7 +17,12 @@
 //
 //  Campos opcionales estructurados (se validan si los usas):
 //    orden (número, para forzar el orden), garantiaMeses (número),
-//    fechaPublicacion / fechaActualizacion / fechaVenta ("AAAA-MM-DD").
+//    fechaPublicacion / fechaActualizacion / fechaVenta ("AAAA-MM-DD"),
+//    transferenciaIncluida (true si el cambio de nombre va incluido
+//    en el precio; si no lo pones, la ficha no lo promete).
+//
+//  La ficha solo anuncia "Garantía incluida" si la moto tiene la
+//  línea "Garantía" en sus especificaciones.
 //
 //  ── SECCIÓN "PARA REPARAR" ──────────────────────────────────
 //  Por defecto una moto pertenece a la venta normal (con garantía
@@ -53,6 +58,7 @@ export const motos = [
     precio: 4250,
     estado: "Reservada",             // "Disponible" | "Reservada" | "Vendida"
     destacada: true,                 // true = sale primero en el catálogo
+    transferenciaIncluida: true,     // el cambio de nombre va incluido en el precio
     fotos: [
       "honda-forza-125-2025-1.jpg",
       "honda-forza-125-2025-2.jpg",
@@ -196,6 +202,7 @@ export const motos = [
     precio: 8299,
     estado: "Disponible",            // "Disponible" | "Reservada" | "Vendida"
     destacada: true,                 // true = sale primero en el catálogo
+    transferenciaIncluida: true,     // el cambio de nombre va incluido en el precio
     fotos: [
       "bmw-f-800-gs-adventure-2017-1.jpg",
       "bmw-f-800-gs-adventure-2017-2.jpg",
@@ -255,6 +262,7 @@ export const motos = [
     precio: 5490,
     estado: "Disponible",            // "Disponible" | "Reservada" | "Vendida"
     destacada: true,                 // true = sale primero en el catálogo
+    transferenciaIncluida: true,     // el cambio de nombre va incluido en el precio
     fotos: [
       "yamaha-yzf-r6-2006-1.jpg",
       "yamaha-yzf-r6-2006-2.jpg",
@@ -406,7 +414,7 @@ export const motos = [
     anio: 2006,
     km: 26600,
     precio: 2850,
-    estado: "Disponible",            // "Disponible" | "Reservada" | "Vendida"
+    estado: "Vendida",            // "Disponible" | "Reservada" | "Vendida"
     destacada: true,                 // true = sale primero en el catálogo
     fotos: [
       "honda-deauville-700-2006-1.jpg",
@@ -452,7 +460,7 @@ export const motos = [
     anio: 2007,
     km: 29760,
     precio: 1500,
-    estado: "Disponible",            // "Disponible" | "Reservada" | "Vendida"
+    estado: "Vendida",            // "Disponible" | "Reservada" | "Vendida"
     destacada: true,                 // true = sale primero en el catálogo
     fotos: [
       "yamaha-xmax-125-2007-1.jpg",
@@ -497,7 +505,7 @@ export const motos = [
     anio: 2026,
     km: 1800,
     precio: 2499,
-    estado: "Disponible",            // "Disponible" | "Reservada" | "Vendida"
+    estado: "Vendida",            // "Disponible" | "Reservada" | "Vendida"
     destacada: true,                 // true = sale primero en el catálogo
     fotos: [
       "keeway-vieste-300-xdv-2026-1.jpg",
@@ -556,7 +564,7 @@ export const motos = [
     anio: 2021,
     km: 62200,
     precio: 1700,
-    estado: "Reservada",             // "Disponible" | "Reservada" | "Vendida"
+    estado: "Vendida",             // "Disponible" | "Reservada" | "Vendida"
     destacada: true,                 // true = sale primero en el catálogo
     fotos: [
       "bmw-c-400-x-2021-1.jpg",
@@ -611,7 +619,7 @@ export const motos = [
     anio: 2018,
     km: 3600,
     precio: 2600,
-    estado: "Disponible",            // "Disponible" | "Reservada" | "Vendida"
+    estado: "Vendida",            // "Disponible" | "Reservada" | "Vendida"
     destacada: true,                 // true = sale primero en el catálogo
     fotos: [
       "piaggio-beverly-300-2018-1.jpg",
@@ -657,7 +665,7 @@ export const motos = [
     anio: 2010,
     km: 21500,
     precio: 9250,
-    estado: "Disponible",            // "Disponible" | "Reservada" | "Vendida"
+    estado: "Vendida",            // "Disponible" | "Reservada" | "Vendida"
     destacada: true,                 // true = sale primero en el catálogo
     fotos: [
       "harley-davidson-sportster-1200-nightster-2010-1.jpeg",
@@ -720,7 +728,7 @@ export const motos = [
     anio: 2025,
     km: 2500,
     precio: 4150,
-    estado: "Disponible",            // "Disponible" | "Reservada" | "Vendida"
+    estado: "Vendida",            // "Disponible" | "Reservada" | "Vendida"
     destacada: true,                 // true = sale primero en el catálogo
     fotos: [
       "zontes-368k-2025-1.png",
@@ -936,7 +944,7 @@ export const motos = [
     anio: 2019,
     km: 35500,
     precio: 2499,
-    estado: "Disponible",            // "Disponible" | "Reservada" | "Vendida"
+    estado: "Vendida",            // "Disponible" | "Reservada" | "Vendida"
     destacada: true,
     fotos: [
       "honda-sh-125-2019-1.jpg",
@@ -1173,9 +1181,25 @@ export const motos = [
 
 // --- Secciones de la web -------------------------------------
 // Una moto pertenece a la sección "reparacion" solo si lo dice
-// expresamente; el resto son venta normal (revisadas, con
-// garantía y transferencia incluidas).
+// expresamente; el resto son venta normal (revisadas). La garantía
+// y la transferencia dependen de cada moto: ver más abajo.
 export const esReparacion = (m) => m.seccion === "reparacion";
+
+// Lo que incluye la venta de cada moto. La ficha solo lo promete
+// cuando es verdad: garantía si la moto tiene la línea "Garantía" en
+// sus especificaciones, y transferencia si transferenciaIncluida es true.
+export const tieneGarantia = (m) => !esReparacion(m) && Boolean(m.especificaciones?.["Garantía"]);
+export const tieneTransferencia = (m) => !esReparacion(m) && m.transferenciaIncluida === true;
+
+// "Garantía y transferencia incluidas", "Garantía incluida",
+// "Transferencia incluida" o "" si no incluye ninguna de las dos.
+export const textoIncluye = (m) => {
+  const g = tieneGarantia(m), t = tieneTransferencia(m);
+  return g && t ? "Garantía y transferencia incluidas"
+    : g ? "Garantía incluida"
+    : t ? "Transferencia incluida"
+    : "";
+};
 
 // Motos de venta normal: catálogo, home y landings de categoría.
 export const motosVenta = motos.filter((m) => !esReparacion(m));
