@@ -49,6 +49,60 @@
 
 export const motos = [
   {
+    slug: "yamaha-tricity-300-2021",
+    marca: "Yamaha",
+    modelo: "Tricity 300",
+    categoria: "Scooter · Triciclo",
+    anio: 2021,
+    km: 22346,
+    precio: 5590,
+    estado: "Disponible",            // "Disponible" | "Reservada" | "Vendida"
+    destacada: true,                 // true = sale primero en el catálogo
+    transferenciaIncluida: true,     // el cambio de nombre va incluido en el precio
+    garantiaMeses: 12,
+    fotos: [
+      "yamaha-tricity-300-2021-1.jpg",
+      "yamaha-tricity-300-2021-2.jpg",
+      "yamaha-tricity-300-2021-3.jpg",
+      "yamaha-tricity-300-2021-4.jpg",
+      "yamaha-tricity-300-2021-5.jpg",
+      "yamaha-tricity-300-2021-6.jpg",
+      "yamaha-tricity-300-2021-7.jpg",
+      "yamaha-tricity-300-2021-8.jpg",
+      "yamaha-tricity-300-2021-9.jpg",
+      "yamaha-tricity-300-2021-10.jpg",
+      "yamaha-tricity-300-2021-11.jpg",
+      "yamaha-tricity-300-2021-12.jpg",
+      "yamaha-tricity-300-2021-13.jpg",
+    ],
+    // Datos rápidos (los 4 de arriba)
+    cilindrada: "300 cc",
+    potencia: "27,6 CV",
+    combustible: "Gasolina",
+    carnet: "B",
+    // Ficha técnica completa
+    especificaciones: {
+      "Motor": "Monocilíndrico · 4 tiempos",
+      "Cambio": "Automático CVT",
+      "Sistema delantero": "Doble rueda delantera",
+      "Cúpula": "Sport original de Yamaha",
+      "Puños": "Calefactables",
+      "Bajo el asiento": "Hueco para dos cascos",
+      "Neumáticos": "En muy buen estado",
+      "ITV": "En vigor",
+      "Color": "Gris mate",
+      "Garantía": "12 meses",
+      "Ubicación": "Granada",
+    },
+    descripcion: [
+      "Yamaha Tricity 300 del año 2021 con 22.346 km, en gris mate. El scooter de tres ruedas de Yamaha: la doble rueda delantera da un aplomo extra en curvas, con lluvia y sobre firme irregular, y se conduce con carnet B.",
+      "Viene con la cúpula Sport original de Yamaha y puños calefactables, y bajo el asiento caben dos cascos. Los neumáticos están en muy buen estado y tiene la ITV en vigor.",
+      "Es una moto que vuela: la última Tricity que tuvimos se vendió en una semana.",
+      "Se vende por 5.590 €, con el cambio de nombre incluido y 1 año de garantía. Disponible en Granada.",
+    ],
+  },
+
+  {
     slug: "honda-forza-125-2025",
     marca: "Honda",
     modelo: "Forza 125",
