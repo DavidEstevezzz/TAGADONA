@@ -50,8 +50,8 @@ const safe = (v) => String(v ?? '').trim();
 
 const EMISOR = {
   nombre: 'MARIO LÓPEZ JIMÉNEZ',
-  dir: 'C/ Pago Cerro de la Cruz, 112',
-  loc: 'Cogollos de la Vega – Granada',
+  dir: 'Avenida de Andalucía, 14, Local C',
+  loc: '18212 Güevéjar – Granada',
   nif: '76667180S',
 };
 
