@@ -729,7 +729,7 @@ import Base from '../layouts/Base.astro';
         <div class="prev-head"><div><div class="prev-fact">FACTURA</div>
           <span class="prev-num">${$('f_id').value?'(editando)':'nº automático'}</span></div>
           <div style="text-align:right">${f.fecha.split('-').reverse().join('/')}</div></div>
-        <div class="prev-sec"><b>MARIO LÓPEZ JIMÉNEZ</b><br>C/ Pago Cerro de la Cruz, 112<br>Cogollos de la Vega – Granada<br>N.I.F: 76667180S</div>
+        <div class="prev-sec"><b>MARIO LÓPEZ JIMÉNEZ</b><br>Avenida de Andalucía, 14, Local C<br>18212 Güevéjar – Granada<br>N.I.F: 76667180S</div>
         <div class="prev-sec"><b>Cliente:</b> ${f.cliente_nombre||'—'}<br>${f.cliente_nif||''} ${f.cliente_direccion?'· '+f.cliente_direccion:''}</div>
         <div class="prev-sec"><b>Vehículo:</b> ${f.moto_marca} ${f.moto_modelo}<br>
           ${f.moto_matricula?'Matrícula: '+f.moto_matricula+'<br>':''}${f.moto_bastidor?'Bastidor: '+f.moto_bastidor+'<br>':''}
